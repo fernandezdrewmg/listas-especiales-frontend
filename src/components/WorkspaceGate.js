@@ -13,10 +13,11 @@ export default function WorkspaceGate({ onLogout }) {
         const exactEmail = data.user.email.replace(/[\\%_]/g, "\\$&");
         const { data: profile, error: profileError } = await supabase
           .from("usuarios")
-          .select('cliente, logo_cliente, "Reporte"')
+          .select('cliente, logo_cliente, estado, "Reporte"')
           .ilike("email", exactEmail)
           .single();
-        if (active) setState(!profileError && profile ? "allowed" : "denied");
+        const enabled = profile && String(profile.estado || "").trim().toLowerCase() !== "baja";
+        if (active) setState(!profileError && enabled ? "allowed" : "denied");
       } catch {
         if (active) setState("denied");
       }

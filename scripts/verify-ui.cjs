@@ -327,6 +327,7 @@ async function assertLayout(page, label) {
       .waitFor();
     await page.setViewportSize({ width: 1440, height: 1000 });
     await login(page);
+    if(process.env.GROUPED_QA_ONLY==="1"){await require("./verify-grouped-flow.cjs").run({page,output,desktop:false});assert.deepEqual(errors,[]);return;}
     await page.getByRole("button", { name: "Mi cuenta", exact: true }).click();
     await page
       .getByLabel("Contraseña actual", { exact: true })

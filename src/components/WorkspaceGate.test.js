@@ -28,3 +28,8 @@ test("requiere un perfil único y escapa comodines del correo", async () => {
   expect(await screen.findByText("Espacio autorizado")).toBeInTheDocument();
   expect(pattern).toHaveBeenCalledWith("email", "persona\\_test@example.com");
 });
+test("un perfil dado de baja no puede iniciar consultas individuales ni agrupadas", async () => {
+  single.mockResolvedValue({ data: { cliente: "Entidad", estado: " BAJA " }, error: null });
+  render(<WorkspaceGate />);
+  expect(await screen.findByText("Acceso no disponible")).toBeInTheDocument();
+});

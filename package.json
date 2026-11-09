@@ -1,6 +1,6 @@
 {
   "name": "listas-especiales-web",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Plataforma web para consulta en listas especiales, generación de reportes y análisis histórico de búsquedas.",
   "dependencies": {
@@ -12,11 +12,15 @@
     "chart.js": "^4.5.0",
     "chartjs-plugin-datalabels": "^2.2.0",
     "chartjs-plugin-zoom": "^2.2.0",
+    "fflate": "0.8.3",
     "fuse.js": "^7.1.0",
+    "papaparse": "5.7.0",
+    "pdfmake": "0.3.14",
     "react": "^19.1.0",
     "react-chartjs-2": "^5.3.0",
     "react-dom": "^19.1.0",
     "react-scripts": "5.0.1",
+    "read-excel-file": "9.3.14",
     "recharts": "^3.7.0",
     "web-vitals": "^2.1.4"
   },

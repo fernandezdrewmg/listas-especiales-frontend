@@ -1,0 +1,290 @@
+import React, { useEffect, useRef, useState } from "react";
+import CompanyForm from "./CompanyForm";
+import GroupResult from "./GroupResult";
+import { companyRows, newCompany, screenRows } from "./model";
+import { prepareSources, origin } from "./platform";
+import { saveReport } from "./history";
+import "./grouped.css";
+export default function GroupedPage({
+  mode,
+  client,
+  email,
+  logoUrl,
+  onSaved,
+  onBusy,
+}) {
+  const [form, setForm] = useState(newCompany),
+    [file, setFile] = useState(""),
+    [rows, setRows] = useState([]);
+  const [report, setReport] = useState(null),
+    [audit, setAudit] = useState(""),
+    [error, setError] = useState("");
+  const [busy, setBusy] = useState(false),
+    [progress, setProgress] = useState([0, 0]);
+  const operation = useRef(null),
+    seq = useRef(0),
+    mounted = useRef(false),
+    fileInput = useRef(null);
+  const company = mode === "juridica";
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      operation.current?.abort();
+    };
+  }, []);
+  async function upload(f) {
+    const request = ++seq.current;
+    setError("");
+    setRows([]);
+    setFile("");
+    setReport(null);
+    setAudit("");
+    if (!f) return;
+    try {
+      const { importBatch } = await import("./input");
+      const parsed = await importBatch(f);
+      if (request === seq.current && mounted.current) {
+        setRows(parsed);
+        setFile(f.name);
+      }
+    } catch (e) {
+      if (request === seq.current && mounted.current)
+        setError(e.message || "Archivo no válido.");
+    }
+  }
+  function editForm(next) {
+    setForm(next);
+    setReport(null);
+    setAudit("");
+    setError("");
+  }
+  async function persist(r) {
+    try {
+      await saveReport(r);
+      if (mounted.current) {
+        setAudit("saved");
+        onSaved();
+      }
+    } catch (e) {
+      if (mounted.current) {
+        setAudit("failed");
+        setError(e.message);
+      }
+    }
+  }
+  async function run(e) {
+    e.preventDefault();
+    if (operation.current) return;
+    let inputs;
+    try {
+      inputs = company ? companyRows(form) : rows;
+      if (!inputs.length) throw new Error("Cargue la plantilla.");
+    } catch (x) {
+      setError(x.message);
+      return;
+    }
+    const ctrl = new AbortController();
+    operation.current = ctrl;
+    setBusy(true);
+    onBusy(true);
+    setError("");
+    setReport(null);
+    setAudit("");
+    setProgress([0, inputs.length]);
+    try {
+      const sources = await prepareSources(ctrl.signal);
+      const lookup = sources.lookup;
+      const result = await screenRows(
+        inputs,
+        lookup,
+        (n) => {
+          if (mounted.current) setProgress([n, inputs.length]);
+        },
+        ctrl.signal,
+      );
+      if (ctrl.signal.aborted) return;
+      const r = {
+        id: crypto.randomUUID(),
+        version: 1,
+        mode,
+        origin,
+        title: company ? form.name.trim() : file.slice(0, 300),
+        client,
+        email,
+        date: new Date().toISOString(),
+        ownership: company
+          ? form.people.some((p) => p.role === "owner")
+            ? "Participantes declarados"
+            : form.ownership
+          : "",
+        source: sources.source,
+        coverage: sources.coverage,
+        lastUpdate: sources.lastUpdate,
+        coverageNote: sources.coverageNote,
+        rows: result,
+      };
+      setReport(r);
+      await persist(r);
+    } catch (x) {
+      if (mounted.current)
+        setError(
+          ctrl.signal.aborted
+            ? "Consulta cancelada. No se guardó un expediente parcial."
+            : x.message,
+        );
+    } finally {
+      operation.current = null;
+      if (mounted.current) {
+        setBusy(false);
+        onBusy(false);
+      }
+    }
+  }
+  async function retry() {
+    if (busy) return;
+    setBusy(true);
+    onBusy(true);
+    setError("");
+    try {
+      await persist(report);
+    } finally {
+      if (mounted.current) {
+        setBusy(false);
+        onBusy(false);
+      }
+    }
+  }
+  const invalid = rows.filter((r) => r.issue);
+  return (
+    <div className="le-group">
+      <form onSubmit={run} className="le-panel">
+        <small>
+          {company ? "EXPEDIENTE DE ENTIDAD" : "CONSULTA POR ARCHIVO"}
+        </small>
+        <h2>{company ? "Cliente jurídico" : "Búsqueda por lotes"}</h2>
+        <p>
+          {company
+            ? "Ingrese los participantes que conoce. Se revisarán juntos y quedarán en un solo expediente."
+            : "Complete la primera hoja de la plantilla: un tipo y un criterio por fila. Se admiten hasta 500 registros."}
+        </p>
+        {company ? (
+          <CompanyForm value={form} onChange={editForm} disabled={busy} />
+        ) : (
+          <>
+            <div className="le-import">
+              <a
+                href="./plantilla-listas.xlsx"
+                download="Plantilla de consultas.xlsx"
+              >
+                ↓ Descargar plantilla Excel
+              </a>
+              <label>
+                Archivo de consultas (.xlsx o .csv)
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".xlsx,.csv"
+                  disabled={busy}
+                  onChange={(e) => upload(e.target.files?.[0])}
+                />
+              </label>
+            </div>
+            {rows.length > 0 && (
+              <div className="le-preview">
+                <strong>
+                  {file} · {rows.length} registros
+                </strong>
+                <p>
+                  {invalid.length
+                    ? invalid.length +
+                      " fila(s) se incluirán como incompletas. Puede corregir el archivo y volver a cargarlo."
+                    : "Todas las filas están listas para consultar."}
+                </p>
+                <details open={invalid.length > 0}>
+                  <summary>Revisar filas</summary>
+                  <div className="le-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Fila</th>
+                          <th>Tipo</th>
+                          <th>Criterio</th>
+                          <th>Validación</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id}>
+                            <td>{r.row}</td>
+                            <td>{r.type}</td>
+                            <td>{r.term}</td>
+                            <td>{r.issue || "Lista"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            )}
+          </>
+        )}
+        <div className="le-actions">
+          <button
+            className="le-primary"
+            disabled={
+              !email ||
+              !client ||
+              busy ||
+              (!company && !rows.some((r) => !r.issue))
+            }
+            type="submit"
+          >
+            {busy
+              ? "Procesando…"
+              : company
+                ? "Consultar entidad"
+                : "Consultar lote"}
+          </button>
+          {busy && !report && (
+            <>
+              <span role="status">
+                {progress[0]} de {progress[1]} registros
+              </span>
+              <button
+                type="button"
+                className="le-subtle"
+                onClick={() => operation.current?.abort()}
+              >
+                Cancelar consulta
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+      {error && (
+        <p role="alert" className="le-error">
+          {error}
+        </p>
+      )}
+      {report && (
+        <>
+          <div className="le-audit" role="status">
+            {audit === "saved"
+              ? "Expediente guardado en el historial."
+              : audit === "failed"
+                ? "Pendiente de guardar en el historial."
+                : "Guardando expediente…"}{" "}
+            {audit === "failed" && (
+              <button type="button" disabled={busy} onClick={retry}>
+                Reintentar guardado
+              </button>
+            )}
+          </div>
+          <GroupResult report={report} logoUrl={logoUrl} />
+        </>
+      )}
+    </div>
+  );
+}

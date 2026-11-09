@@ -3,6 +3,9 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import styles from "./SearchPage.module.css";
 import Icon from "./Icon";
+import GroupResult from "../grouped/GroupResult";
+import {getReport} from "../grouped/history";
+import "../grouped/grouped.css";
 
 export default function ReportPage({
   cliente,
@@ -19,6 +22,14 @@ export default function ReportPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const tableRef = useRef(null);
+  const [detail,setDetail]=useState(null);
+  const detailRequest=useRef(0);
+  const clearDetail=()=>{detailRequest.current++;setDetail(null);};
+  const openDetail=async id=>{
+    const request=++detailRequest.current;setDetail(null);setError("");
+    try{const result=await getReport(id);if(request===detailRequest.current)setDetail(result);}
+    catch(e){if(request===detailRequest.current)setError(e.message);}
+  };
 
   // 1) Cargar TODOS los emails de la entidad
   useEffect(() => {
@@ -124,6 +135,7 @@ export default function ReportPage({
 
   // 3) Construir y ejecutar la consulta a busquedas con filtros
   const fetchReport = async () => {
+    clearDetail();
     setLoading(true);
     setError("");
 
@@ -146,15 +158,9 @@ export default function ReportPage({
         return;
       }
 
-      let query = supabase
-        .from("busquedas")
-        .select(
-          "usuario_email, criterio, cantidad_resultados, fecha, fuente, origen",
-          {
-            count: "exact",
-          },
-        );
-
+      const baseFields="usuario_email, criterio, cantidad_resultados, fecha, fuente, origen";
+      const buildQuery=(fields)=>{
+      let query=supabase.from("busquedas").select(fields,{count:"exact"});
       if (selectedEmail) {
         query = query.eq("usuario_email", selectedEmail);
       } else {
@@ -173,7 +179,13 @@ export default function ReportPage({
 
       query = query.order("fecha", { ascending: false });
 
-      const { data, error: reportError } = await query;
+      return query;
+      };
+      let {data,error:reportError}=await buildQuery(baseFields+",expediente:listas_expedientes!expediente_id(id,titulo)");
+      // Compatibilidad con el historial individual antes de activar el nuevo esquema.
+      if(reportError && ["PGRST200","PGRST204","42703"].includes(reportError.code)){
+        ({data,error:reportError}=await buildQuery(baseFields));
+      }
 
       if (reportError) {
         console.error("Error al obtener reporte:", reportError.message);
@@ -182,7 +194,7 @@ export default function ReportPage({
         return;
       }
 
-      const safeData = data || [];
+      const safeData=(data||[]).map(r=>r.expediente?{...r,criterio:r.expediente.titulo}:r);
       setReportData(safeData);
 
       const totalRegistrosLocal = safeData.length;
@@ -197,6 +209,7 @@ export default function ReportPage({
 
   // 4) Limpiar filtros
   const handleClearFilters = () => {
+    clearDetail();
     setSelectedEmail("");
     setFechaDesde("");
     setFechaHasta("");
@@ -208,11 +221,10 @@ export default function ReportPage({
   const handleDownloadCsv = () => {
     if (!reportData || reportData.length === 0) return;
 
-    const normalizeCsvText = (value) =>
-      String(value ?? "")
-        .replace(/\r?\n/g, " ")
-        .replace(/\|/g, "/")
-        .trim();
+    const normalizeCsvText = (value) => {
+      const text = String(value ?? "").replace(/\r?\n/g, " ").replace(/\|/g, "/").trim();
+      return /^[=+@-]/.test(text) ? "'" + text : text;
+    };
 
     const headers = [
       "usuario_email",
@@ -479,6 +491,7 @@ export default function ReportPage({
 
       {error && <p className={styles.error}>{error}</p>}
 
+      {detail&&<div className="le-history-detail"><button type="button" onClick={clearDetail}>Cerrar detalle</button><GroupResult report={detail} logoUrl={logoUrl}/></div>}
       {/* Tabla */}
       <div
         className={styles.searchResultsContainer}
@@ -504,7 +517,7 @@ export default function ReportPage({
               {reportData.map((row, idx) => (
                 <tr key={`${row.usuario_email}-${row.fecha}-${idx}`}>
                   <td>{row.usuario_email}</td>
-                  <td>{row.criterio}</td>
+                  <td>{row.criterio}{row.expediente&&<> <button type="button" className={styles.textButton} onClick={()=>openDetail(row.expediente.id)}>Ver expediente</button></>}</td>
                   <td>{row.cantidad_resultados}</td>
                   <td>{formatDateTime(row.fecha)}</td>
                   <td>{row.fuente || ""}</td>

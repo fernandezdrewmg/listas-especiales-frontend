@@ -1,0 +1,19 @@
+# Consultas por lote y de clientes jurídicos
+
+Las dos aplicaciones ofrecen **Búsqueda por lotes** y **Cliente jurídico** a los usuarios con acceso al espacio de consultas. El acceso al historial de la entidad se mantiene bajo el permiso **Reporte**.
+
+En lotes, descargue la plantilla desde el formulario y complete la primera hoja. Las columnas son **Tipo** (Persona, Empresa, Wallet u Otro) y **Criterio**. Escriba las direcciones y los identificadores como texto. La segunda hoja contiene ejemplos que no se consultan. También se admite CSV UTF-8 con los mismos encabezados. El separador se detecta automáticamente: coma (,), punto y coma (;) o barra vertical (|). Si un criterio contiene el separador, escríbalo entre comillas dobles. Se conserva el número de fila y la escritura original de cada criterio. El límite por archivo es de 500 registros y 2 MB.
+
+En la consulta jurídica solo es obligatoria la razón social. Agregue manualmente los accionistas conocidos: una persona jurídica puede tener sus propios socios o accionistas. Agregue gerentes y vincule una wallet con su titular cuando se conozca. **No aplica** y **Sin información disponible** describen la composición accionaria; ninguno constituye un resultado de búsqueda.
+
+La consulta utiliza la misma función central de cotejo de la búsqueda individual. El tipo organiza los criterios y no restringe el listado consultado. Escritorio incluye el CSV propio, si está configurado. Un fallo de fuente, una fila no válida o un límite de coincidencias produce **Revisión incompleta**. El informe conserva las coincidencias parciales. Las repeticiones exactas usan el mismo resultado durante una ejecución, manteniendo cada fila y relación por separado. Los límites de detalle son 1.000 coincidencias por registro y 5.000 por informe.
+
+La salida es un único PDF con identidad institucional, fecha y usuario, cobertura disponible, totales y detalle de todos los registros. Cuando el logo institucional configurado no carga, se informa el problema para poder reintentar. Los archivos de entrada no se suben como archivos a Supabase; los criterios se envían al buscador y se guarda el resultado de la ejecución en un expediente de la entidad.
+
+## Activación del historial
+
+Antes de publicar las nuevas versiones, aplicar en **Listas Especiales** (`wncyqrhmcvgssehcufpb`) el archivo `supabase/consultas-agrupadas.sql`. Es compartido por web y escritorio y se aplica una sola vez. Conserva los registros, permisos y búsquedas individuales existentes.
+
+La nueva tabla guarda los expedientes con acceso por entidad, estado y permiso. El guardado crea en la misma transacción una sola entrada en `busquedas`. Los nombres y las wallets del detalle no se copian a esa tabla anterior. Una falla de guardado se indica en pantalla: se puede descargar el informe y reintentar sin repetir la consulta. El permiso **Reporte** permite volver a abrir el expediente y descargar su PDF en el historial.
+
+Comprobar con dos entidades aisladas y un usuario de reportes antes de desplegar a producción. No habilitar acceso anónimo a la nueva tabla. La versión web se entrega mediante Netlify y la versión de escritorio mediante su canal privado de actualizaciones.

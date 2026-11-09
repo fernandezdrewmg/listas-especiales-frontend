@@ -12,12 +12,14 @@ import Icon from "./Icon";
 import BrandLogo from "./BrandLogo";
 import PrintSearchSummary from "./PrintSearchSummary";
 import ChangePassword from "./ChangePassword";
+import GroupedPage from "../grouped/GroupedPage";
 
 export default function SearchPage({ onLogout }) {
   const [term, setTerm] = useState("");
   const [submittedTerm, setSubmittedTerm] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const searchRef = useRef(null);
+  const groupedBusy = useRef(false);
   const [fechaActual, setFechaActual] = useState("");
   const [usuarioEmail, setUsuarioEmail] = useState("");
   const [clienteNombre, setClienteNombre] = useState("");
@@ -51,6 +53,8 @@ export default function SearchPage({ onLogout }) {
   );
 
   const views = {
+    batch:{title:"Búsqueda por lotes",description:"Consulte un archivo y descargue un informe por fila."},
+    company:{title:"Cliente jurídico",description:"Revise una entidad y sus participantes en una sola consulta."},
     account: {
       title: "Mi cuenta",
       description: "Administre la contraseña de su acceso.",
@@ -78,6 +82,7 @@ export default function SearchPage({ onLogout }) {
       ? "search"
       : view;
   const navigate = (next) => {
+    if(groupedBusy.current){window.alert("Espere a que finalice la consulta o cancélela antes de cambiar de sección.");return;}
     setView(next);
     setMenuOpen(false);
   };
@@ -353,6 +358,7 @@ export default function SearchPage({ onLogout }) {
               Consultas
               <Icon name="chevron" size={14} />
             </button>
+            {[["batch","Búsqueda por lotes","database"],["company","Cliente jurídico","report"]].map(([key,title,icon])=><button key={key} className={activeView===key?styles.navActive:styles.navItem} aria-current={activeView===key?"page":undefined} onClick={()=>navigate(key)}><Icon name={icon}/>{title}</button>)}
             <button
               className={
                 activeView === "coverage" ? styles.navActive : styles.navItem
@@ -472,7 +478,10 @@ export default function SearchPage({ onLogout }) {
               {fechaActual}
             </span>
           </div>
-          {activeView === "account" ? (
+          {["batch","company"].includes(activeView) ? (
+            <GroupedPage key={activeView} mode={activeView==="company"?"juridica":"lote"} client={clienteNombre} email={usuarioEmail} logoUrl={logoUrl}
+              onBusy={v=>{groupedBusy.current=v;}} onSaved={()=>{setConsultasMesActual(n=>n+1);setUltimaConsulta(new Date().toLocaleString("es-BO"));}}/>
+          ) : activeView === "account" ? (
             <ChangePassword />
           ) : activeView === "report" && puedeVerReporte ? (
             <ReportPage
