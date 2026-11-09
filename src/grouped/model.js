@@ -1,7 +1,7 @@
 export const MAX_ROWS = 500;
 export const MAX_TERM = 300;
 export const ROOT = "entidad";
-export const TYPE_NAMES = ["Persona", "Empresa", "Wallet", "Otro"];
+export const TYPE_NAMES = ["Persona", "Empresa", "Wallet", "Identificación", "Otro"];
 export const tidy = (v) => String(v ?? "").trim();
 const plain = (v) =>
   tidy(v)
@@ -28,10 +28,10 @@ export function parseGrid(grid) {
           " registros. Divida el lote.",
       );
     const [rawType, rawTerm] = indexes.map((j) => cells[j]);
-    const type = TYPE_NAMES.find((t) => plain(t) === plain(rawType));
+    const type = ["ci","nit","documento","pasaporte","identificacion"].includes(plain(rawType)) ? "Identificación" : TYPE_NAMES.find((t) => plain(t) === plain(rawType));
     const term = tidy(rawTerm);
     let issue = !type
-      ? "Tipo no admitido. Use Persona, Empresa, Wallet u Otro."
+      ? "Tipo no admitido. Use Persona, Empresa, Wallet, Identificación u Otro."
       : "";
     if (typeof rawTerm !== "string" && rawTerm != null)
       issue =
@@ -58,6 +58,7 @@ export function parseGrid(grid) {
 export function newCompany() {
   return {
     name: "",
+    document: "",
     ownership: "Sin información disponible",
     people: [],
     wallets: [],
@@ -89,10 +90,12 @@ export function companyRows(form) {
       relation: "Entidad consultada",
     },
   ];
+  const docRow=(id,doc,group,subject)=>({id:id+"-doc",type:"Identificación",term:tidy(doc),group,relation:"Identificación de: "+subject});
+  if (tidy(form.document)) rows.push(docRow(ROOT,form.document,"Entidad",company));
   for (const person of form.people) {
-    if (!tidy(person.name))
+    if (!tidy(person.name) && !tidy(person.document))
       throw new Error(
-        "Complete el nombre de cada participante agregado o retire la fila vacía.",
+        "Complete el nombre o la identificación de cada participante, o retire la fila vacía.",
       );
     const parent = paths.get(person.parent);
     if (!parent)
@@ -105,8 +108,10 @@ export function companyRows(form) {
       group: owner ? "Socios y accionistas" : "Alta gerencia",
       relation: (owner ? "Socio / accionista de: " : "Gerencia de: ") + parent,
     };
-    rows.push(p);
-    paths.set(p.id, parent + " › " + p.term);
+    const fullPath=parent+" › "+(p.term||("ID "+tidy(person.document)));
+    if (p.term) rows.push(p);
+    if (tidy(person.document)) rows.push(docRow(p.id,person.document,p.group,fullPath));
+    paths.set(p.id,fullPath);
   }
   for (const wallet of form.wallets) {
     if (!tidy(wallet.address))
@@ -184,13 +189,15 @@ export async function screenRows(rows, lookup, onProgress, signal) {
     let matches = [],
       warning = row.issue || "";
     if (!warning) {
-      if (cache.has(row.term)) ({ matches, warning } = cache.get(row.term));
+      const mode=row.type==="Identificación"?"document":"name";
+      const cacheKey=JSON.stringify([mode,row.term]);
+      if (cache.has(cacheKey)) ({ matches, warning } = cache.get(cacheKey));
       else {
         try {
           const result = await lookup(
             row.term,
             Math.max(1, Math.min(1000, 5000 - budget)),
-            signal,
+            signal, mode,
           );
           matches = result.matches.map(compactMatch);
           warning = result.warning || "";
@@ -199,7 +206,7 @@ export async function screenRows(rows, lookup, onProgress, signal) {
           warning =
             "No se pudo consultar la fuente. Vuelva a revisar este registro.";
         }
-        cache.set(row.term, { matches, warning });
+        cache.set(cacheKey, { matches, warning });
       }
     }
     if (matches.length > 5000 - budget) {

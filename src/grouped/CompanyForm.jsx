@@ -12,7 +12,7 @@ export default function CompanyForm({ value: f, onChange: set, disabled }) {
       ...f,
       people: [
         ...f.people,
-        { id: uuid(), role, parent, kind: "natural", name: "" },
+        { id: uuid(), role, parent, kind: "natural", name: "", document: "" },
       ],
     });
   const owners = f.people.filter((p) => p.role === "owner");
@@ -55,6 +55,7 @@ export default function CompanyForm({ value: f, onChange: set, disabled }) {
               onChange={(e) => patchPerson(p.id, { name: e.target.value })}
             />
           </label>
+          <label>{owner?"Identificación del accionista":"Identificación del gerente"}<input value={p.document||""} spellCheck={false} maxLength={MAX_TERM} onChange={e=>patchPerson(p.id,{document:e.target.value})} placeholder="CI, NIT o pasaporte (opcional)"/></label>
           <button
             type="button"
             className="le-subtle"
@@ -100,6 +101,7 @@ export default function CompanyForm({ value: f, onChange: set, disabled }) {
             required
           />
         </label>
+        <label>Identificación de la entidad<input value={f.document||""} maxLength={MAX_TERM} spellCheck={false} onChange={e=>set({...f,document:e.target.value})} placeholder="NIT o identificación completa (opcional)"/></label>
       </section>
       <section>
         <h3>2. Socios y accionistas</h3>
@@ -168,7 +170,7 @@ export default function CompanyForm({ value: f, onChange: set, disabled }) {
                 <option value="">Titular no identificado</option>
                 {choices.map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.name || "Participante sin nombre"}
+                    {x.name || x.document || "Participante sin nombre"}
                   </option>
                 ))}
               </select>

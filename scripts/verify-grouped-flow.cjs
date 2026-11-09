@@ -35,6 +35,12 @@ exports.run = async function ({ page, output, desktop }) {
       "Access-Control-Expose-Headers": "Content-Range",
     });
   });
+  const docCalls=[];
+  await page.route("**/rest/v1/data?*",route=>{
+    const u=new URL(route.request().url()), value=u.searchParams.get("NroDocumento");
+    docCalls.push(value); const matches=["eq.00017","ilike.AB-001"].includes(value)?[{nombre_completo:"Nombre localizado por documento",nro_documento:value.split(".")[1],codigo:"IDTEST"}]:[];
+    return reply(route,matches,200,{"Content-Range":matches.length?"0-0/1":"*/0","Access-Control-Expose-Headers":"Content-Range"});
+  });
   await page.route("**/rest/v1/listas_expedientes*", async (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
@@ -48,7 +54,7 @@ exports.run = async function ({ page, output, desktop }) {
       history.push({
         usuario_email: r.email,
         criterio: "Consulta agrupada",
-        expediente: { id: r.id, titulo: r.title },
+        expediente: { id: r.id, titulo: r.title, resumen: r.criteriosReporte },
         cantidad_resultados: r.rows.reduce((a, i) => a + i.matches.length, 0),
         fecha: r.date,
         fuente: "Consulta agrupada",
@@ -178,6 +184,7 @@ exports.run = async function ({ page, output, desktop }) {
   await page.getByLabel("Nombre del accionista").fill("Ana de prueba");
   await page.getByRole("button", { name: "+ Agregar gerente" }).click();
   await page.getByLabel("Nombre del gerente").fill("Gerente de ejemplo");
+  await page.getByLabel("Identificación del gerente").fill("00017");
   await page.getByRole("button", { name: "+ Agregar wallet" }).click();
   await page.getByLabel("Dirección de wallet").fill("0xAb0000111122223333");
   await page
@@ -189,9 +196,10 @@ exports.run = async function ({ page, output, desktop }) {
   await page.getByText("Expediente guardado en el historial.").waitFor();
   assert.equal(posts.length, 2);
   const r = posts[1].informe;
-  assert.equal(r.rows.length, 5);
+  assert.equal(r.rows.length, 6);
+  assert(r.rows.some(x=>x.term==="00017" && x.matches.some(m=>m.campo_coincidencia==="Identificación exacta")));
   assert.match(r.rows[2].relation, /Entidad de prueba.*Holding Prueba/);
-  assert.match(r.rows[4].relation, /Holding Prueba.*Ana de prueba/);
+  assert.match(r.rows[5].relation, /Holding Prueba.*Ana de prueba/);
   await pdf("juridica");
   await page.screenshot({
     path: path.join(output, "juridica.png"),
@@ -201,6 +209,10 @@ exports.run = async function ({ page, output, desktop }) {
   await page
     .getByRole("button", { name: "Generar reporte", exact: true })
     .click();
+  await page.getByRole("button",{name:"Ver expediente"}).first().waitFor(); const filter=page.getByLabel("Nombre o identificación en el reporte");await filter.fill("00017");
+  assert.equal(await page.getByRole("button",{name:"Ver expediente"}).count(),1);
+  await page.locator(".le-report-criteria").getByText(/Gerente de ejemplo/).first().waitFor();
+  await filter.fill("Ana de prueba");
   await page
     .getByRole("row")
     .filter({ hasText: "Entidad de prueba S.A." })
@@ -232,6 +244,15 @@ exports.run = async function ({ page, output, desktop }) {
   assert.deepEqual(posts[3].informe.rows.map(x=>x.row),[2,4]);
   assert.equal(posts[3].informe.rows[0].term,"Sociedad; de prueba");
   assert.equal(posts[3].informe.rows[0].status,desktop?"incomplete":"clear");
+  await page.getByRole("button",{name:"Consultas",exact:true}).click();
+  await page.getByLabel("Buscar por").selectOption("document");
+  if(desktop)await page.evaluate(()=>{window.__localCsv="NombreCompleto|Codigo|NroDocumento\nDocumento local|LOCAL|AB-001";});
+  await page.getByLabel("Identificación completa",{exact:true}).fill("AB-001");
+  await page.getByRole("button",{name:"Consultar identificación"}).click();
+  await page.getByText("Expediente guardado en el historial.").waitFor();
+  const one=posts[4].informe;assert.equal(one.variant,"identificacion_individual");assert.equal(one.rows[0].term,"AB-001");
+  assert.equal(one.rows[0].matches.length,desktop?2:1);assert(docCalls.includes("ilike.AB-001"));
+  await pdf("identificacion");
   console.log(
     "OK: plantilla XLSX, filas originales, duplicados, acceso a fuente fallida, PDF de lote y jurídica, anidación, wallets, historial único y reintento; plataforma=" +
       r.origin,

@@ -53,6 +53,7 @@ export default function SearchPage({ onLogout }) {
   );
 
   const views = {
+    document:{title:"Identificación",description:"Consulta por documento completo."},
     batch:{title:"Búsqueda por lotes",description:"Consulte un archivo y descargue un informe por fila."},
     company:{title:"Cliente jurídico",description:"Revise una entidad y sus participantes en una sola consulta."},
     account: {
@@ -349,9 +350,9 @@ export default function SearchPage({ onLogout }) {
           <nav className={styles.navList}>
             <button
               className={
-                activeView === "search" ? styles.navActive : styles.navItem
+                ["search","document"].includes(activeView) ? styles.navActive : styles.navItem
               }
-              aria-current={activeView === "search" ? "page" : undefined}
+              aria-current={["search","document"].includes(activeView) ? "page" : undefined}
               onClick={() => navigate("search")}
             >
               <Icon name="search" />
@@ -478,8 +479,8 @@ export default function SearchPage({ onLogout }) {
               {fechaActual}
             </span>
           </div>
-          {["batch","company"].includes(activeView) ? (
-            <GroupedPage key={activeView} mode={activeView==="company"?"juridica":"lote"} client={clienteNombre} email={usuarioEmail} logoUrl={logoUrl}
+          {["batch","company","document"].includes(activeView) ? (
+            <GroupedPage key={activeView} onNameSearch={()=>navigate("search")} mode={activeView==="document"?"document":activeView==="company"?"juridica":"lote"} client={clienteNombre} email={usuarioEmail} logoUrl={logoUrl}
               onBusy={v=>{groupedBusy.current=v;}} onSaved={()=>{setConsultasMesActual(n=>n+1);setUltimaConsulta(new Date().toLocaleString("es-BO"));}}/>
           ) : activeView === "account" ? (
             <ChangePassword />
@@ -564,6 +565,10 @@ export default function SearchPage({ onLogout }) {
                     <Icon name="search" size={28} />
                   </span>
                 </div>
+                <label className={styles.filterGroup}>Buscar por
+                  <select className={styles.filterSelect} value="name" disabled={loading||pendingRegister} onChange={e=>{if(e.target.value==="document")navigate("document");}}>
+                    <option value="name">Nombre, denominación o wallet</option><option value="document">Identificación (CI, NIT o pasaporte)</option>
+                  </select></label>
                 <form onSubmit={handleSearch} className={styles.form}>
                   <label className={styles.searchField} htmlFor="searchTerm">
                     <Icon name="search" />

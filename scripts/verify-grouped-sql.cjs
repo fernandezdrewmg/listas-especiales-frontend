@@ -31,9 +31,10 @@ const { PGlite } = require(moduleDir || "@electric-sql/pglite");
     payload = {
       version: 1,
       rows: [
-        { term: "A", status: "hit", matches: [{}] },
-        { term: "B", status: "clear", matches: [] },
+        { term: "Socio de prueba", group:"Socios y accionistas", type:"Persona", status: "hit", matches: [{}] },
+        { term: "00017", group:"Alta gerencia", type:"Identificación", status: "clear", matches: [] },
       ],
+      criteriosReporte:[{term:"Socio de prueba",group:"Socios y accionistas"},{term:"00017",group:"Alta gerencia"}],
     };
   const insert = (id, p = payload) =>
     db.query(
@@ -45,6 +46,9 @@ const { PGlite } = require(moduleDir || "@electric-sql/pglite");
   await login(1, "a");
   await insert(id);
   assert.equal((await visible())[0].informe.email, "a@test.invalid");
+  assert.deepEqual((await visible())[0].informe.criteriosReporte,payload.criteriosReporte);
+  assert.deepEqual((await visible())[0].informe.rows,payload.rows);
+  assert.equal((await db.query("select criterio from busquedas")).rows[0].criterio,"Consulta jurídica");
   await assert.rejects(() => insert(id));
   assert.equal(
     (await db.query("select cantidad_resultados from busquedas")).rows.length,

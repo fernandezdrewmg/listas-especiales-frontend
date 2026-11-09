@@ -4,6 +4,7 @@ import { supabase } from "../supabaseClient";
 import styles from "./SearchPage.module.css";
 import Icon from "./Icon";
 import GroupResult from "../grouped/GroupResult";
+import {enrichHistory, filterReport, criterionText} from "../grouped/reportCriteria";
 import {getReport} from "../grouped/history";
 import "../grouped/grouped.css";
 
@@ -18,7 +19,9 @@ export default function ReportPage({
   const [selectedEmail, setSelectedEmail] = useState("");
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
-  const [reportData, setReportData] = useState([]);
+  const [loadedData, setReportData] = useState([]);
+  const [criterionFilter,setCriterionFilter]=useState("");
+  const reportData=filterReport(loadedData,criterionFilter);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const tableRef = useRef(null);
@@ -181,9 +184,9 @@ export default function ReportPage({
 
       return query;
       };
-      let {data,error:reportError}=await buildQuery(baseFields+",expediente:listas_expedientes!expediente_id(id,titulo)");
+      let {data,error:reportError}=await buildQuery(baseFields+",expediente:listas_expedientes!expediente_id(id,titulo,resumen:informe->criteriosReporte)");
       // Compatibilidad con el historial individual antes de activar el nuevo esquema.
-      if(reportError && ["PGRST200","PGRST204","42703"].includes(reportError.code)){
+      if(reportError && ["PGRST200","PGRST204","PGRST205","42703","42P01"].includes(reportError.code)){
         ({data,error:reportError}=await buildQuery(baseFields));
       }
 
@@ -194,7 +197,7 @@ export default function ReportPage({
         return;
       }
 
-      const safeData=(data||[]).map(r=>r.expediente?{...r,criterio:r.expediente.titulo}:r);
+      const safeData=await enrichHistory(data||[],getReport);
       setReportData(safeData);
 
       const totalRegistrosLocal = safeData.length;
@@ -209,6 +212,7 @@ export default function ReportPage({
 
   // 4) Limpiar filtros
   const handleClearFilters = () => {
+    setCriterionFilter("");
     clearDetail();
     setSelectedEmail("");
     setFechaDesde("");
@@ -229,6 +233,7 @@ export default function ReportPage({
     const headers = [
       "usuario_email",
       "criterio",
+      "participantes_y_criterios",
       "cantidad_resultados",
       "fecha",
       "fuente",
@@ -251,6 +256,7 @@ export default function ReportPage({
       return [
         usuario_email,
         criterio,
+        normalizeCsvText(row.criteriaUnavailable?"Detalle no disponible":(row.criterios||[]).map(criterionText).join("; ")),
         cantidad_resultados,
         fecha,
         fuente,
@@ -333,7 +339,7 @@ export default function ReportPage({
     const desdeText = fechaDesde || "Sin límite inferior";
     const hastaText = fechaHasta || "Sin límite superior";
 
-    return `Usuario: ${emailText} | Rango de fechas: ${desdeText} - ${hastaText}`;
+    return `Usuario: ${emailText} | Rango de fechas: ${desdeText} - ${hastaText}${criterionFilter ? " | Nombre o identificación: "+criterionFilter : ""}`;
   };
 
   const totalRegistros = reportData ? reportData.length : 0;
@@ -427,6 +433,8 @@ export default function ReportPage({
           />
         </div>
 
+        <div className={styles.filterGroup}><label htmlFor="criterio-reporte">Nombre o identificación en el reporte</label>
+          <input id="criterio-reporte" type="search" className={styles.filterInput} value={criterionFilter} onChange={e=>setCriterionFilter(e.target.value)} placeholder="Filtrar los expedientes cargados"/></div>
         <div className={styles.filterActions}>
           <button
             type="button"
@@ -517,7 +525,7 @@ export default function ReportPage({
               {reportData.map((row, idx) => (
                 <tr key={`${row.usuario_email}-${row.fecha}-${idx}`}>
                   <td>{row.usuario_email}</td>
-                  <td>{row.criterio}{row.expediente&&<> <button type="button" className={styles.textButton} onClick={()=>openDetail(row.expediente.id)}>Ver expediente</button></>}</td>
+                  <td>{row.criterio}{row.criterios?.length>0&&<ul className="le-report-criteria">{row.criterios.map((c,i)=><li key={i}>{criterionText(c)}</li>)}</ul>}{row.criteriaUnavailable&&<small>No se pudo cargar la lista de participantes.</small>}{row.expediente&&<> <button type="button" className={styles.textButton} onClick={()=>openDetail(row.expediente.id)}>Ver expediente</button></>}</td>
                   <td>{row.cantidad_resultados}</td>
                   <td>{formatDateTime(row.fecha)}</td>
                   <td>{row.fuente || ""}</td>
@@ -534,8 +542,7 @@ export default function ReportPage({
           !loading &&
           !error && (
             <p className={styles.noResults}>
-              Seleccione los filtros y presione “Generar reporte” para consultar
-              el historial de búsquedas de la entidad.
+              {criterionFilter && loadedData.length ? "Ningún expediente cargado coincide con ese nombre o identificación." : "Seleccione los filtros y presione Generar reporte para consultar el historial de la entidad."}
             </p>
           )
         )}

@@ -223,3 +223,4 @@
   outline: 3px solid #4a8d70;
   outline-offset: 2px;
 }
+.le-report-criteria{margin:.4rem 0;padding-left:1.2rem;max-height:10rem;overflow:auto;font-size:.83rem;overflow-wrap:anywhere}.le-report-criteria li{margin:.2rem 0}@media print{.le-report-criteria{max-height:none;overflow:visible}}

@@ -10,6 +10,7 @@ export default function GroupedPage({
   client,
   email,
   logoUrl,
+  onNameSearch,
   onSaved,
   onBusy,
 }) {
@@ -26,6 +27,8 @@ export default function GroupedPage({
     mounted = useRef(false),
     fileInput = useRef(null);
   const company = mode === "juridica";
+  const byDocument = mode === "document";
+  const [documentTerm,setDocumentTerm]=useState("");
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -78,7 +81,9 @@ export default function GroupedPage({
     if (operation.current) return;
     let inputs;
     try {
-      inputs = company ? companyRows(form) : rows;
+      inputs = company ? companyRows(form) : byDocument ?
+        [{id:"documento",type:"Identificación",term:documentTerm.trim(),group:"Consulta individual",relation:"",issue:""}] : rows;
+      if(byDocument && !documentTerm.trim()) throw new Error("Ingrese una identificación completa.");
       if (!inputs.length) throw new Error("Cargue la plantilla.");
     } catch (x) {
       setError(x.message);
@@ -107,9 +112,12 @@ export default function GroupedPage({
       const r = {
         id: crypto.randomUUID(),
         version: 1,
-        mode,
+        // Un expediente de un solo criterio utiliza el formato de lista ya admitido
+        // por instalaciones 1.2.0; la variante conserva su presentación individual.
+        mode:company?"juridica":"lote",
+        ...(byDocument?{variant:"identificacion_individual"}:{}),
         origin,
-        title: company ? form.name.trim() : file.slice(0, 300),
+        title: company ? form.name.trim() : byDocument ? "Consulta por identificación" : file.slice(0, 300),
         client,
         email,
         date: new Date().toISOString(),
@@ -160,15 +168,16 @@ export default function GroupedPage({
     <div className="le-group">
       <form onSubmit={run} className="le-panel">
         <small>
-          {company ? "EXPEDIENTE DE ENTIDAD" : "CONSULTA POR ARCHIVO"}
+          {company ? "EXPEDIENTE DE ENTIDAD" : byDocument ? "CONSULTA INDIVIDUAL" : "CONSULTA POR ARCHIVO"}
         </small>
-        <h2>{company ? "Cliente jurídico" : "Búsqueda por lotes"}</h2>
+        <h2>{company ? "Cliente jurídico" : byDocument ? "Consulta por identificación" : "Búsqueda por lotes"}</h2>
         <p>
           {company
-            ? "Ingrese los participantes que conoce. Se revisarán juntos y quedarán en un solo expediente."
-            : "Complete la primera hoja de la plantilla: un tipo y un criterio por fila. Se admiten hasta 500 registros."}
+            ? "Ingrese nombres y, si los conoce, los documentos completos. Cada nombre y cada identificación se verifican por separado dentro del mismo expediente."
+            : byDocument ? "Ingrese el documento completo, incluidos sus ceros iniciales y complemento. La coincidencia es exacta." : "Complete la primera hoja de la plantilla: un tipo y un criterio por fila. Para CI, NIT o pasaporte use el tipo Identificación y guarde el valor como texto. Máximo 500 registros."}
         </p>
-        {company ? (
+        {byDocument ? <div className="le-form"><label>Identificación completa<input required value={documentTerm} disabled={busy} maxLength={300} spellCheck={false} placeholder="CI, NIT o pasaporte" onChange={e=>{setDocumentTerm(e.target.value);setReport(null);setAudit("");setError("");}}/></label>
+        <button type="button" className="le-link" disabled={busy} onClick={onNameSearch}>Volver a consulta por nombre</button></div> : company ? (
           <CompanyForm value={form} onChange={editForm} disabled={busy} />
         ) : (
           <>
@@ -237,7 +246,7 @@ export default function GroupedPage({
               !email ||
               !client ||
               busy ||
-              (!company && !rows.some((r) => !r.issue))
+              (byDocument ? !documentTerm.trim() : (!company && !rows.some((r) => !r.issue)))
             }
             type="submit"
           >
@@ -245,7 +254,7 @@ export default function GroupedPage({
               ? "Procesando…"
               : company
                 ? "Consultar entidad"
-                : "Consultar lote"}
+                : byDocument ? "Consultar identificación" : "Consultar lote"}
           </button>
           {busy && !report && (
             <>

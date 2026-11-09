@@ -1,6 +1,6 @@
 {
   "name": "listas-especiales-web",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Plataforma web para consulta en listas especiales, generación de reportes y análisis histórico de búsquedas.",
   "dependencies": {

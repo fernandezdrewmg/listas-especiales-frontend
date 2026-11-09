@@ -85,7 +85,7 @@ export function documentFor(r, logo) {
       text:
         r.mode === "juridica"
           ? "Consulta integral de cliente jurídico"
-          : "Informe de consultas por lote",
+          : r.variant==="identificacion_individual" ? "Consulta individual por identificación" : "Informe de consultas por lote",
       fontSize: 20,
       bold: true,
       margin: [0, 14, 0, 3],
@@ -254,7 +254,7 @@ export async function downloadReport(r, logoUrl) {
     a = document.createElement("a");
   a.href = url;
   a.download =
-    (r.mode === "juridica" ? "Consulta jurídica - " : "Lote - ") +
+    (r.mode === "juridica" ? "Consulta jurídica - " : r.variant==="identificacion_individual" ? "Identificación - " : "Lote - ") +
     r.title.replace(/[^\p{L}\p{N} ._-]/gu, "_").slice(0, 70) +
     " - " +
     r.id.slice(0, 8) +
