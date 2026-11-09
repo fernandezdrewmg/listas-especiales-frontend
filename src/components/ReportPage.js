@@ -6,6 +6,9 @@ import Icon from "./Icon";
 import GroupResult from "../grouped/GroupResult";
 import {enrichHistory, filterReport, criterionText} from "../grouped/reportCriteria";
 import {getReport} from "../grouped/history";
+import {loadReportHistory, readReportPages} from "../grouped/reportPages";
+import {platformLabel} from "../grouped/reportSummary";
+import ReportSummary from "./ReportSummary";
 import "../grouped/grouped.css";
 
 export default function ReportPage({
@@ -23,6 +26,7 @@ export default function ReportPage({
   const [criterionFilter,setCriterionFilter]=useState("");
   const reportData=filterReport(loadedData,criterionFilter);
   const [loading, setLoading] = useState(false);
+  const [generated, setGenerated] = useState(false);
   const [error, setError] = useState("");
   const tableRef = useRef(null);
   const [detail,setDetail]=useState(null);
@@ -36,43 +40,40 @@ export default function ReportPage({
 
   // 1) Cargar TODOS los emails de la entidad
   useEffect(() => {
+    let active = true;
+    setEmailsCliente([]);
+    setSelectedEmail("");
+    setReportData([]);
+    setGenerated(false);
     const fetchEmailsCliente = async () => {
       setError("");
 
       try {
-        const { data, error: usersError } = await supabase
+        const data = await readReportPages((from, to) => supabase
           .from("usuarios")
-          .select("email")
-          .eq("cliente", cliente);
-
-        if (usersError) {
-          console.error(
-            "Error al obtener usuarios de la entidad:",
-            usersError.message,
-          );
-
-          setError("No se pudieron obtener los usuarios de la entidad.");
-          return;
-        }
+          .select("email", from === 0 ? {count:"exact"} : {})
+          .eq("cliente", cliente).order("email").range(from, to));
+        if (!active) return;
 
         const emails = (data || [])
           .map((u) => (u.email || "").toLowerCase())
           .filter(Boolean);
 
-        setEmailsCliente(emails);
+        setEmailsCliente([...new Set(emails)]);
       } catch (err) {
         console.error(
           "Error inesperado al obtener usuarios de la entidad:",
           err,
         );
 
-        setError("Ocurrió un error al obtener los usuarios de la entidad.");
+        if (active) setError("Ocurrió un error al obtener los usuarios de la entidad.");
       }
     };
 
     if (cliente) {
       fetchEmailsCliente();
     }
+    return () => { active = false; };
   }, [cliente]);
 
   // 2) Registrar uso del reporte
@@ -83,7 +84,7 @@ export default function ReportPage({
       const totalResultados =
         dataLocal && dataLocal.length
           ? dataLocal.reduce(
-              (acc, row) => acc + (row.cantidad_resultados || 0),
+              (acc, row) => acc + (Number(row.cantidad_resultados) || 0),
               0,
             )
           : 0;
@@ -141,6 +142,8 @@ export default function ReportPage({
     clearDetail();
     setLoading(true);
     setError("");
+    setGenerated(false);
+    setReportData([]);
 
     try {
       if (!cliente) {
@@ -161,44 +164,11 @@ export default function ReportPage({
         return;
       }
 
-      const baseFields="usuario_email, criterio, cantidad_resultados, fecha, fuente, origen";
-      const buildQuery=(fields)=>{
-      let query=supabase.from("busquedas").select(fields,{count:"exact"});
-      if (selectedEmail) {
-        query = query.eq("usuario_email", selectedEmail);
-      } else {
-        query = query.in("usuario_email", emailsCliente);
-      }
-
-      if (fechaDesde) {
-        const desdeISO = new Date(fechaDesde + "T00:00:00").toISOString();
-        query = query.gte("fecha", desdeISO);
-      }
-
-      if (fechaHasta) {
-        const hastaISO = new Date(fechaHasta + "T23:59:59").toISOString();
-        query = query.lte("fecha", hastaISO);
-      }
-
-      query = query.order("fecha", { ascending: false });
-
-      return query;
-      };
-      let {data,error:reportError}=await buildQuery(baseFields+",expediente:listas_expedientes!expediente_id(id,titulo,resumen:informe->criteriosReporte)");
-      // Compatibilidad con el historial individual antes de activar el nuevo esquema.
-      if(reportError && ["PGRST200","PGRST204","PGRST205","42703","42P01"].includes(reportError.code)){
-        ({data,error:reportError}=await buildQuery(baseFields));
-      }
-
-      if (reportError) {
-        console.error("Error al obtener reporte:", reportError.message);
-        setError("No se pudo obtener el reporte.");
-        setLoading(false);
-        return;
-      }
-
-      const safeData=await enrichHistory(data||[],getReport);
+      const allowed = selectedEmail ? emailsCliente.filter(email => email === selectedEmail) : emailsCliente;
+      const data = await loadReportHistory(allowed, fechaDesde, fechaHasta);
+      const safeData=await enrichHistory(data,getReport);
       setReportData(safeData);
+      setGenerated(true);
 
       const totalRegistrosLocal = safeData.length;
       await registrarUsoReporte(totalRegistrosLocal, safeData);
@@ -218,7 +188,16 @@ export default function ReportPage({
     setFechaDesde("");
     setFechaHasta("");
     setReportData([]);
+    setGenerated(false);
     setError("");
+  };
+
+  const changeFilter = (setter, value) => {
+    clearDetail();
+    setGenerated(false);
+    setReportData([]);
+    setError("");
+    setter(value);
   };
 
   // 5) Generar CSV con separador "|"
@@ -248,10 +227,7 @@ export default function ReportPage({
       const cantidad_resultados = row.cantidad_resultados ?? 0;
       const fecha = normalizeCsvText(row.fecha);
       const fuente = normalizeCsvText(row.fuente);
-      const origenTexto =
-        row.origen === "ESCRITORIO"
-          ? "Aplicación escritorio"
-          : "Aplicación web";
+      const origenTexto = platformLabel(row.origen);
 
       return [
         usuario_email,
@@ -342,12 +318,6 @@ export default function ReportPage({
     return `Usuario: ${emailText} | Rango de fechas: ${desdeText} - ${hastaText}${criterionFilter ? " | Nombre o identificación: "+criterionFilter : ""}`;
   };
 
-  const totalRegistros = reportData ? reportData.length : 0;
-
-  const totalCoincidencias = reportData
-    ? reportData.reduce((acc, row) => acc + (row.cantidad_resultados || 0), 0)
-    : 0;
-
   const puedeExportar = reportData && reportData.length > 0;
 
   return (
@@ -396,7 +366,8 @@ export default function ReportPage({
           <select
             id="usuarioReporte"
             value={selectedEmail}
-            onChange={(e) => setSelectedEmail(e.target.value.toLowerCase())}
+            disabled={loading}
+            onChange={(e) => changeFilter(setSelectedEmail, e.target.value.toLowerCase())}
             className={styles.filterSelect}
           >
             <option value="">Todos los usuarios</option>
@@ -416,7 +387,8 @@ export default function ReportPage({
             id="fechaDesde"
             type="date"
             value={fechaDesde}
-            onChange={(e) => setFechaDesde(e.target.value)}
+            disabled={loading}
+            onChange={(e) => changeFilter(setFechaDesde, e.target.value)}
             className={styles.filterInput}
           />
         </div>
@@ -428,7 +400,8 @@ export default function ReportPage({
             id="fechaHasta"
             type="date"
             value={fechaHasta}
-            onChange={(e) => setFechaHasta(e.target.value)}
+            disabled={loading}
+            onChange={(e) => changeFilter(setFechaHasta, e.target.value)}
             className={styles.filterInput}
           />
         </div>
@@ -474,22 +447,7 @@ export default function ReportPage({
         </div>
       </div>
 
-      <div className={styles.analyticsStats}>
-        <div>
-          <span>Consultas en el reporte</span>
-          <strong>{totalRegistros.toLocaleString("es-BO")}</strong>
-        </div>
-        <div>
-          <span>Coincidencias reportadas</span>
-          <strong>{totalCoincidencias.toLocaleString("es-BO")}</strong>
-        </div>
-        <div>
-          <span>Usuarios en el reporte</span>
-          <strong>
-            {new Set(reportData.map((row) => row.usuario_email)).size}
-          </strong>
-        </div>
-      </div>
+      {generated && <ReportSummary rows={reportData}/>}
       {/* Mensajes */}
       {loading && (
         <p className={styles.loading}>
@@ -530,9 +488,7 @@ export default function ReportPage({
                   <td>{formatDateTime(row.fecha)}</td>
                   <td>{row.fuente || ""}</td>
                   <td>
-                    {row.origen === "ESCRITORIO"
-                      ? "Aplicación escritorio"
-                      : "Aplicación web"}
+                    {platformLabel(row.origen)}
                   </td>
                 </tr>
               ))}
@@ -542,7 +498,7 @@ export default function ReportPage({
           !loading &&
           !error && (
             <p className={styles.noResults}>
-              {criterionFilter && loadedData.length ? "Ningún expediente cargado coincide con ese nombre o identificación." : "Seleccione los filtros y presione Generar reporte para consultar el historial de la entidad."}
+              {generated ? "No hay consultas para los filtros seleccionados." : "Seleccione los filtros y presione Generar reporte para consultar el historial de la entidad."}
             </p>
           )
         )}

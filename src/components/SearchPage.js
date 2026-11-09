@@ -13,6 +13,7 @@ import BrandLogo from "./BrandLogo";
 import PrintSearchSummary from "./PrintSearchSummary";
 import ChangePassword from "./ChangePassword";
 import GroupedPage from "../grouped/GroupedPage";
+import { registerIndividualSearch } from "../grouped/searchAudit";
 
 export default function SearchPage({ onLogout }) {
   const [term, setTerm] = useState("");
@@ -264,10 +265,6 @@ export default function SearchPage({ onLogout }) {
         0,
       );
 
-      const fechaBolivia = new Date(
-        Date.now() - 4 * 60 * 60 * 1000,
-      ).toISOString();
-
       let fuenteResumen = null;
 
       if (totalCoincidenciasLocal > 0 && results.length > 0) {
@@ -282,17 +279,14 @@ export default function SearchPage({ onLogout }) {
 
       const registrarBusqueda = async () => {
         try {
-          const { error: insertError } = await supabase
-            .from("busquedas")
-            .insert([
-              {
+          const { error: insertError } = await registerIndividualSearch({
                 usuario_email: usuarioEmail.toLowerCase(),
                 criterio: submittedTerm,
                 cantidad_resultados: totalCoincidenciasLocal,
                 fuente: fuenteResumen,
-                fecha: fechaBolivia,
-              },
-            ]);
+                fecha: new Date().toISOString(),
+                origen: "WEB",
+              }, results);
 
           if (insertError) {
             console.error(

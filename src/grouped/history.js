@@ -1,12 +1,13 @@
 import { supabase } from "../supabaseClient";
 import { criteriaForReport } from "./reportCriteria";
+import { countsForFile } from "./reportSummary";
 export async function saveReport(report) {
   const { error } = await supabase.from("listas_expedientes").insert({
     id: report.id,
     titulo: report.title,
     modo: report.mode,
     origen: report.origin,
-    informe: {...report, criteriosReporte:criteriaForReport(report.rows)},
+    informe: {...report, criteriosReporte:criteriaForReport(report.rows), desgloseCoincidencias:countsForFile(report.rows)},
   });
   if (!error) return;
   if (error.code === "23505") {
