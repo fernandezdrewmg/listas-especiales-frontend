@@ -1,14 +1,40 @@
-import React from "react";
+import React, { useId, useLayoutEffect, useRef } from "react";
 import { summarizeReport } from "../grouped/reportSummary";
 import "./ReportSummary.css";
 
 const format = new Intl.NumberFormat("es-BO");
+const visibleRows = 5;
 
 function Breakdown({ title, label, groups, showPositive = true }) {
+  const titleId = useId();
+  const viewport = useRef(null);
+  const scrollable = groups.length > visibleRows;
+  useLayoutEffect(() => {
+    if (!scrollable) return;
+    const container = viewport.current;
+    const table = container.querySelector("table");
+    const firstRows = Array.from({length:visibleRows}, (_, i) => table.tBodies[0].rows[i]);
+    const resize = () => {
+      const height = firstRows[visibleRows - 1].getBoundingClientRect().bottom - table.getBoundingClientRect().top;
+      if (height > 0) container.style.setProperty("--le-visible-rows", height + "px");
+    };
+    resize();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", resize);
+      return () => window.removeEventListener("resize", resize);
+    }
+    const observer = new ResizeObserver(resize);
+    [table.tHead, ...firstRows].forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [groups, scrollable]);
   if (!groups.length) return null;
   return (
-    <table className="le-breakdown">
-      <caption>{title}</caption>
+    <div className="le-breakdown-panel">
+      <h4 id={titleId}>{title}</h4>
+      <div ref={viewport} className={scrollable ? "le-breakdown-scroll" : undefined}
+        role={scrollable ? "region" : undefined} aria-labelledby={scrollable ? titleId : undefined}
+        tabIndex={scrollable ? 0 : undefined}>
+      <table className="le-breakdown" aria-labelledby={titleId}>
       <thead><tr>
         <th scope="col">{label}</th>
         <th scope="col">Consultas</th>
@@ -21,7 +47,9 @@ function Breakdown({ title, label, groups, showPositive = true }) {
         {showPositive && <td>{format.format(group.positive)}</td>}
         <td>{format.format(group.hits)}</td>
       </tr>)}</tbody>
-    </table>
+      </table>
+      </div>
+    </div>
   );
 }
 

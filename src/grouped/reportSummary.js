@@ -5,12 +5,13 @@ function add(map, key, amount = 1) {
   map.set(key, (map.get(key) || 0) + amount);
 }
 
-export function platformLabel(origin) {
-  switch (String(origin || "").trim().toUpperCase()) {
-    case "WEB": return "Web";
-    case "ESCRITORIO": return "Escritorio";
-    default: return "Plataforma sin registrar";
-  }
+export function platformLabel(origin, fileOrigin) {
+  const recorded = String(origin || "").trim() || String(fileOrigin || "").trim();
+  const key = recorded.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  // El cliente web histórico omitía origen. El de escritorio enviaba ESCRITORIO.
+  if (["", "WEB", "APLICACION WEB"].includes(key)) return "Web";
+  if (["ESCRITORIO", "DESKTOP", "APLICACION ESCRITORIO", "APLICACION DE ESCRITORIO"].includes(key)) return "Escritorio";
+  return recorded;
 }
 
 function matchField(match) {
@@ -69,20 +70,29 @@ export function summarizeReport(rows) {
   let unattributed = 0;
   for (const row of rows) {
     const count = Math.max(0, Number(row.cantidad_resultados) || 0);
-    incrementGroup(platforms, platformLabel(row.origen), count);
+    incrementGroup(platforms, platformLabel(row.origen, row.expediente?.origen), count);
     incrementGroup(users, String(row.usuario_email || "").trim().toLowerCase() || "Usuario sin registrar", count);
     hits += count;
     if (!count) continue;
     positive++;
 
     const breakdown = row.expediente?.conteo || row.conteo_coincidencias;
-    const byField = distribution(breakdown?.campos, count) || [[UNKNOWN_FIELD, count]];
+    const source = String(row.fuente || "").trim();
+    const grouped = Boolean(row.expediente) || source.toLowerCase() === "consulta agrupada";
+    let byField = distribution(breakdown?.campos, count);
+    if (!byField) {
+      // Las consultas individuales previas al desglose buscaban por nombre.
+      // La identificación individual siempre se guardó como expediente.
+      let fallback = UNKNOWN_FIELD;
+      if (!grouped && breakdown == null) fallback = "Nombre";
+      if (row.expediente?.variante === "identificacion_individual") fallback = "Identificación";
+      byField = [[fallback, count]];
+    }
     for (const [field, number] of byField) incrementGroup(fields, field, number);
     let entries = distribution(breakdown?.listas, count);
     if (!entries) {
       // Los registros individuales antiguos solo enumeraban los códigos distintos.
-      const source = String(row.fuente || "").trim();
-      const codes = row.expediente || source.toLowerCase() === "consulta agrupada"
+      const codes = grouped
         ? [] : [...new Set(source.split(",").map(code => code.trim().toUpperCase()).filter(Boolean))];
       entries = codes.length <= count ? codes.map(code => [code, 1]) : [];
     }

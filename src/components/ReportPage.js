@@ -227,7 +227,7 @@ export default function ReportPage({
       const cantidad_resultados = row.cantidad_resultados ?? 0;
       const fecha = normalizeCsvText(row.fecha);
       const fuente = normalizeCsvText(row.fuente);
-      const origenTexto = platformLabel(row.origen);
+      const origenTexto = platformLabel(row.origen, row.expediente?.origen);
 
       return [
         usuario_email,
@@ -488,7 +488,7 @@ export default function ReportPage({
                   <td>{formatDateTime(row.fecha)}</td>
                   <td>{row.fuente || ""}</td>
                   <td>
-                    {platformLabel(row.origen)}
+                    {platformLabel(row.origen, row.expediente?.origen)}
                   </td>
                 </tr>
               ))}

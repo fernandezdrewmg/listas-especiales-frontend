@@ -18,7 +18,7 @@ export async function readReportPages(buildPage) {
 
 export async function loadReportHistory(emails, desde, hasta) {
   const fields = "id,usuario_email,criterio,cantidad_resultados,fecha,fuente,origen";
-  const file = "expediente:listas_expedientes!expediente_id(id,titulo,resumen:informe->criteriosReporte,conteo:informe->desgloseCoincidencias)";
+  const file = "expediente:listas_expedientes!expediente_id(id,titulo,origen,variante:informe->>variant,resumen:informe->criteriosReporte,conteo:informe->desgloseCoincidencias)";
   const start = desde && new Date(desde + "T00:00:00-04:00").toISOString();
   const end = hasta && new Date(Date.parse(hasta + "T00:00:00-04:00") + 86400000).toISOString();
   const available = { counts:true, files:true };
