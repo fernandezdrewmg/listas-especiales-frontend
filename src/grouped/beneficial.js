@@ -41,6 +41,7 @@ export function resolveBFPerson(person, people) {
   while (p.sameAs) {
     if (seen.has(p.id)) throw new Error("Hay una referencia circular entre personas.");
     seen.add(p.id);
+    // eslint-disable-next-line no-loop-func -- Array.find evaluates synchronously.
     p = people.find(x => x.id === p.sameAs);
     if (!p || p.kind !== "natural") throw new Error("Revise la referencia a la misma persona.");
   }
