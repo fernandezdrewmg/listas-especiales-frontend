@@ -9,6 +9,7 @@ import {getReport} from "../grouped/history";
 import {loadReportHistory, readReportPages} from "../grouped/reportPages";
 import {platformLabel} from "../grouped/reportSummary";
 import ReportSummary from "./ReportSummary";
+import BeneficialRulesPanel from "../grouped/BeneficialRulesPanel";
 import "../grouped/grouped.css";
 
 export default function ReportPage({
@@ -358,6 +359,7 @@ export default function ReportPage({
           </button>
         )}
       </div>
+      <BeneficialRulesPanel key={cliente} client={cliente} canManage={puedeVerReporte} />
       {/* Filtros */}
       <div className={styles.reportFilters}>
         <div className={styles.filterGroup}>

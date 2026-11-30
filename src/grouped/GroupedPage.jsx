@@ -4,6 +4,8 @@ import GroupResult from "./GroupResult";
 import { companyRows, newCompany, screenRows } from "./model";
 import { prepareSources, origin } from "./platform";
 import { saveReport } from "./history";
+import { calculateBeneficial } from "./beneficial";
+import { loadBFRule } from "./beneficialRules";
 import "./grouped.css";
 export default function GroupedPage({
   mode,
@@ -29,6 +31,15 @@ export default function GroupedPage({
   const company = mode === "juridica";
   const byDocument = mode === "document";
   const [documentTerm,setDocumentTerm]=useState("");
+  const [rule,setRule]=useState(null),[ruleLoading,setRuleLoading]=useState(false),[ruleError,setRuleError]=useState("");
+  const ruleRequest=useRef(0);
+  async function refreshRule() {
+    const request=++ruleRequest.current;
+    setRuleLoading(true);setRuleError("");setRule(null);
+    try {const r=await loadBFRule(client);if(mounted.current&&request===ruleRequest.current)setRule(r);}
+    catch(x){if(mounted.current&&request===ruleRequest.current)setRuleError(x.message);}
+    finally{if(mounted.current&&request===ruleRequest.current)setRuleLoading(false);}
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -36,6 +47,13 @@ export default function GroupedPage({
       operation.current?.abort();
     };
   }, []);
+  useEffect(()=>{
+    if(!company||!client)return;
+    const ctrl=new AbortController(),request=++ruleRequest.current;
+    setRule(null);setRuleLoading(true);setRuleError("");
+    loadBFRule(client,ctrl.signal).then(r=>{if(!ctrl.signal.aborted&&request===ruleRequest.current)setRule(r);}).catch(x=>{if(!ctrl.signal.aborted&&request===ruleRequest.current)setRuleError(x.message);}).finally(()=>{if(!ctrl.signal.aborted&&request===ruleRequest.current)setRuleLoading(false);});
+    return ()=>ctrl.abort();
+  },[company,client]);
   async function upload(f) {
     const request = ++seq.current;
     setError("");
@@ -98,6 +116,12 @@ export default function GroupedPage({
     setAudit("");
     setProgress([0, inputs.length]);
     try {
+      let beneficial;
+      if(company && form.beneficialEnabled) {
+        const current=await loadBFRule(client,ctrl.signal);
+        if(!rule || current.id!==rule.id) {setRule(current);throw new Error("La regla de beneficiario final cambió. Revise el umbral mostrado y vuelva a consultar.");}
+        beneficial=calculateBeneficial(form,current);
+      }
       const sources = await prepareSources(ctrl.signal);
       const lookup = sources.lookup;
       const result = await screenRows(
@@ -131,6 +155,7 @@ export default function GroupedPage({
         lastUpdate: sources.lastUpdate,
         coverageNote: sources.coverageNote,
         rows: result,
+        ...(beneficial ? {beneficial} : {}),
       };
       setReport(r);
       await persist(r);
@@ -178,7 +203,7 @@ export default function GroupedPage({
         </p>
         {byDocument ? <div className="le-form"><label>Identificación completa<input required value={documentTerm} disabled={busy} maxLength={300} spellCheck={false} placeholder="CI, NIT o pasaporte" onChange={e=>{setDocumentTerm(e.target.value);setReport(null);setAudit("");setError("");}}/></label>
         <button type="button" className="le-link" disabled={busy} onClick={onNameSearch}>Volver a consulta por nombre</button></div> : company ? (
-          <CompanyForm value={form} onChange={editForm} disabled={busy} />
+          <CompanyForm value={form} onChange={editForm} disabled={busy} rule={rule} ruleLoading={ruleLoading} ruleError={ruleError} onReloadRule={refreshRule} />
         ) : (
           <>
             <div className="le-import">
@@ -246,6 +271,7 @@ export default function GroupedPage({
               !email ||
               !client ||
               busy ||
+              (company && form.beneficialEnabled && (ruleLoading || !rule)) ||
               (byDocument ? !documentTerm.trim() : (!company && !rows.some((r) => !r.issue)))
             }
             type="submit"

@@ -1,3 +1,4 @@
+import { beneficialPeople } from "./beneficial";
 export const MAX_ROWS = 500;
 export const MAX_TERM = 300;
 export const ROOT = "entidad";
@@ -62,16 +63,19 @@ export function newCompany() {
     ownership: "Sin información disponible",
     people: [],
     wallets: [],
+    beneficialEnabled: true,
+    controlReview: "pending",
   };
 }
 export function removePerson(form, id) {
   const gone = new Set([id]);
-  form.people.forEach((p) => {
-    if (gone.has(p.parent)) gone.add(p.id);
-  });
+  let previous;
+  do { previous=gone.size; form.people.forEach(p=>{if(gone.has(p.parent))gone.add(p.id);}); } while(previous!==gone.size);
+  const resolved=beneficialPeople(form);
   return {
     ...form,
-    people: form.people.filter((p) => !gone.has(p.id)),
+    people: form.people.filter((p) => !gone.has(p.id)).map(p=>gone.has(p.sameAs)?{...p,sameAs:"",name:resolved.find(x=>x.id===p.id).name,document:resolved.find(x=>x.id===p.id).document}:p),
+    seniorId: gone.has(form.seniorId) ? "" : form.seniorId,
     wallets: form.wallets.map((w) =>
       gone.has(w.owner) ? { ...w, owner: "" } : w,
     ),
@@ -92,7 +96,7 @@ export function companyRows(form) {
   ];
   const docRow=(id,doc,group,subject)=>({id:id+"-doc",type:"Identificación",term:tidy(doc),group,relation:"Identificación de: "+subject});
   if (tidy(form.document)) rows.push(docRow(ROOT,form.document,"Entidad",company));
-  for (const person of form.people) {
+  for (const person of beneficialPeople(form)) {
     if (!tidy(person.name) && !tidy(person.document))
       throw new Error(
         "Complete el nombre o la identificación de cada participante, o retire la fila vacía.",
@@ -105,8 +109,8 @@ export function companyRows(form) {
       id: person.id,
       type: person.kind === "juridica" ? "Empresa" : "Persona",
       term: tidy(person.name),
-      group: owner ? "Socios y accionistas" : "Alta gerencia",
-      relation: (owner ? "Socio / accionista de: " : "Gerencia de: ") + parent,
+      group: owner ? "Socios y accionistas" : person.role === "controller" ? "Control efectivo" : "Alta gerencia",
+      relation: (owner ? "Socio / accionista de: " : person.role === "controller" ? "Control de: " : "Gerencia de: ") + parent,
     };
     const fullPath=parent+" › "+(p.term||("ID "+tidy(person.document)));
     if (p.term) rows.push(p);

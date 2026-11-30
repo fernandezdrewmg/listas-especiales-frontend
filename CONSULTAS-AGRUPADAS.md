@@ -1,5 +1,17 @@
 # Consultas por lote y de clientes jurídicos
 
+## Beneficiario final
+
+Cliente jurídico permite incluir el análisis de beneficiario final. Ingrese el porcentaje respecto de la empresa inmediatamente anterior en cada cadena. La participación indirecta se multiplica y las vías de una misma persona se suman mediante «Vincular a una persona ya registrada». Los documentos repetidos sin vincular se señalan para revisión; los nombres iguales no se fusionan automáticamente.
+
+Se evalúa el umbral inclusivo con fracciones exactas, sin redondear antes de comparar. El perfil Bolivia admite umbrales hasta 20 % y el personalizado hasta 25 %. El control por otros medios se registra por separado. El criterio subsidiario de mayor rango gerencial requiere estructura completa, revisión sin control identificado, respaldo y justificación. Un análisis incompleto conserva sus hallazgos y pendientes; el cálculo sobre datos declarados no implica verificación documental.
+
+En Reportes, «Reglas de beneficiario final» permite configurar las próximas consultas de la propia entidad. Solo el permiso Reporte habilita la escritura, también en el servidor. Cada cambio conserva autor, fecha, motivo y regla previa. El historial y el PDF usan la copia guardada al consultar, sin recalcular con reglas nuevas.
+
+Activación: aplicar `supabase/migrations/20261129231924_beneficiario_final_reglas.sql` después de `consultas-agrupadas.sql`. La migración es compartida por web y escritorio y compatible con expedientes anteriores. Si el servidor aún no está habilitado, se puede desmarcar el análisis para continuar la consulta habitual.
+
+Validación: pruebas de cálculo en `src/grouped/beneficial.test.js` y permisos/aislamiento/versiones en `scripts/verify-beneficial-sql.cjs` (PGlite). La compilación no sustituye la aplicación de la migración ni la publicación de cada plataforma.
+
 Las dos aplicaciones ofrecen **Búsqueda por lotes** y **Cliente jurídico** a los usuarios con acceso al espacio de consultas. El acceso al historial de la entidad se mantiene bajo el permiso **Reporte**.
 
 En lotes, descargue la plantilla desde el formulario y complete la primera hoja. Las columnas son **Tipo** (Persona, Empresa, Wallet, Identificación u Otro) y **Criterio**. Escriba las direcciones y los identificadores como texto. La segunda hoja contiene ejemplos que no se consultan. También se admite CSV UTF-8 con los mismos encabezados. El separador se detecta automáticamente: coma (,), punto y coma (;) o barra vertical (|). Si un criterio contiene el separador, escríbalo entre comillas dobles. Se conserva el número de fila y la escritura original de cada criterio. El límite por archivo es de 500 registros y 2 MB.

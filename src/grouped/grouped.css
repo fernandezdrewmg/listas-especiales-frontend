@@ -223,4 +223,16 @@
   outline: 3px solid #4a8d70;
   outline-offset: 2px;
 }
+.le-form textarea{font:inherit;box-sizing:border-box;width:100%;border:1px solid #aabfb4;border-radius:7px;padding:9px 11px;resize:vertical;color:#1f3930;background:white}
+.le-form .le-check{display:flex;align-items:center;gap:9px;margin:14px 0}
+.le-check input{width:18px;height:18px;flex:none;accent-color:#205642}
+.le-bf-rule{background:#eff4f1;padding:14px;border-radius:8px;margin-top:12px}
+.le-bf-settings{margin:14px 0;padding:14px;border:1px solid #d6e2dc;border-radius:10px;background:#fff}
+.le-bf-settings label{margin:10px 0}
+.le-bf-result{margin:18px 0}
+.le-bf-result .le-error{padding-left:30px}
+.le-bf-table{max-height:290px}
+.le-bf-table tr:nth-child(even){background:#f1f4f2}
+.le-person>label{margin-top:8px}
+@media print{.le-bf-settings{display:none}.le-bf-table{max-height:none;overflow:visible}}
 .le-report-criteria{margin:.4rem 0;padding-left:1.2rem;max-height:10rem;overflow:auto;font-size:.83rem;overflow-wrap:anywhere}.le-report-criteria li{margin:.2rem 0}@media print{.le-report-criteria{max-height:none;overflow:visible}}

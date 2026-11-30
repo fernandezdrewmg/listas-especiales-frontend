@@ -130,6 +130,23 @@ export function documentFor(r, logo) {
       text: "Composición accionaria: " + r.ownership,
       margin: [0, 4, 0, 0],
     });
+  if (r.beneficial) {
+    const b=r.beneficial;
+    content.push(heading("Beneficiario final"),{text:b.statusLabel,bold:true},
+      {text:b.rule.configuration.reference+" · Umbral inclusivo ≥ "+b.rule.configuration.threshold+" %",margin:[0,3,0,3]},
+      {text:"Regla: "+(b.rule.id||"Inicial · Bolivia 20 %")+" · Autor: "+b.rule.author+(b.rule.created?" · "+new Date(b.rule.created).toLocaleString("es-BO",{timeZone:"America/La_Paz"}):""),fontSize:8},
+      {text:b.notice,fontSize:8,margin:[0,4,0,5]});
+    if(b.issues.length)content.push({ul:b.issues,color:"#76450C",fontSize:9,margin:[0,3,0,6]});
+    if(b.candidates.length)content.push(table(["*",45,45,65,"*"],["Persona / identificación","Directa","Indirecta","Total conocido","Criterio"],b.candidates.map(p=>[p.name+"\n"+(p.document||"Documento no declarado"),p.direct,p.indirect,p.total+(p.unknown?" + sin determinar":""),p.basis.join(" · ")])));
+    content.push(heading("Detalle del cálculo de propiedad y control"));
+    for(const p of b.persons) {
+      content.push({text:p.name+" · Total conocido: "+p.total,bold:true,fontSize:9,margin:[0,6,0,2]});
+      for(const path of p.paths)content.push({text:path.route.map(x=>x.name+" ("+x.percentage+")").join(" → ")+" = "+path.effective,fontSize:8,margin:[0,2,0,2]});
+      for(const c of p.controls)content.push({text:"Control: "+c.reason+" · Respaldo: "+(c.evidence||"Pendiente"),fontSize:8});
+    }
+    if(b.relationships.length)content.push(table(["*","*",55,"*"],["Participante","Participa en","Porcentaje","Respaldo"],b.relationships.map(p=>[p.name,p.parent==="entidad"?r.title:b.relationships.find(x=>x.id===p.parent)?.name||"Sin determinar",p.percentage,p.evidence||"No declarado"])));
+    for(const [label,value] of [["Composición accionaria",b.ownershipReason],["Revisión de control",b.controlReviewNote],["Evaluación subsidiaria",b.diligenceNote]])if(value)content.push({text:label+": "+value,fontSize:8,margin:[0,3,0,3]});
+  }
   content.push(heading("Cobertura de listas"), {
     text: "Fuentes: " + (r.source || "Base central"),
     margin: [0, 0, 0, 4],

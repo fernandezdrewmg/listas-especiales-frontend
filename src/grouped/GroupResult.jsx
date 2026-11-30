@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { counts, fields, outcomeText } from "./model";
+import BeneficialResult from "./BeneficialResult";
 export default function GroupResult({ report: r, logoUrl }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -54,6 +55,7 @@ export default function GroupResult({ report: r, logoUrl }) {
         ))}
       </div>
       {r.mode === "juridica" && <p>Composición accionaria: {r.ownership}.</p>}
+      <BeneficialResult value={r.beneficial} />
       {[...new Set(r.rows.map((x) => x.group))].map((group) => (
         <section key={group}>
           <h4>{group}</h4>
