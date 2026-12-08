@@ -232,6 +232,7 @@
 .le-bf-result{margin:18px 0}
 .le-bf-result .le-error{padding-left:30px}
 .le-bf-table{max-height:290px}
+.le-bf-history{max-height:330px;margin:12px 0}.le-bf-history tbody tr{height:56px}.le-bf-history td{max-width:260px}.le-bf-history tr:nth-child(even){background:#f1f4f2}
 .le-bf-table tr:nth-child(even){background:#f1f4f2}
 .le-person>label{margin-top:8px}
 @media print{.le-bf-settings{display:none}.le-bf-table{max-height:none;overflow:visible}}

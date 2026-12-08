@@ -12,6 +12,7 @@ const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
   await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/consultas-agrupadas.sql'),'utf8'));
   const ddl=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261129231924_beneficiario_final_reglas.sql'),'utf8');
   await db.exec(ddl);await db.exec(ddl);
+  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261208003752_reglas_bf_organizacion.sql'),'utf8'));
   await db.exec(`insert into usuarios values('reader@test.invalid','A','alta','no'),('admin@test.invalid','A','alta','sí'),('other@test.invalid','B','alta','si'),('inactive@test.invalid','A','baja','si'),('duplicate@test.invalid','A','alta','si'),('duplicate@test.invalid','A','alta','si');`);
   const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   async function login(n,name){await db.exec('reset role;set role authenticated');await db.query("select set_config('qa.id',$1,false),set_config('qa.email',$2,false)",[uid(n),name+'@test.invalid']);}
@@ -39,7 +40,9 @@ const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
   await report(105); // Los clientes anteriores no necesitan el campo nuevo.
   await login(3,'other');assert.equal((await db.query('select * from listas_bf_reglas')).rows.length,0);
   await assert.rejects(()=>report(106,{id:a.id,configuration:config}));
-  const other=await save();assert.equal(other.cliente,'B');
+  const other=await save({...config,profile:'ORG',threshold:'40',reference:'Política propia de B'});assert.equal(other.cliente,'B');
+  await assert.rejects(()=>save({...config,profile:'ORG',threshold:'101'},other.id));
+  await login(2,'admin');assert.equal((await db.query('select * from listas_bf_reglas')).rows.length,2);
   for(const [n,user] of [[4,'inactive'],[5,'duplicate']]){await login(n,user);assert.equal((await db.query('select * from listas_bf_reglas')).rows.length,0);await assert.rejects(()=>save());}
   await db.exec('reset role;set role anon');await assert.rejects(()=>db.query('select * from listas_bf_reglas'));await assert.rejects(()=>save());
   console.log('SQL BF OK: rol Reportes, aislamiento por entidad, reglas inmutables, concurrencia, validación, snapshots y compatibilidad anterior.');

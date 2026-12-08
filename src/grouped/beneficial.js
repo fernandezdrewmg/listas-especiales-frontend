@@ -16,11 +16,11 @@ function units(value) {
 }
 export function validateBFConfig(config) {
   const n = units(config?.threshold);
-  const max = config?.profile === "BO" ? 200000n : 250000n;
-  if (!["BO", "CUSTOM"].includes(config?.profile) || n === null || n <= 0n || n > max)
-    throw new Error("El umbral debe ser mayor que 0 y no superar el 20 % en Bolivia o el 25 % en el perfil personalizado.");
+  const max = config?.profile === "ORG" ? 1000000n : config?.profile === "BO" ? 200000n : 250000n;
+  if (!["BO", "CUSTOM", "ORG"].includes(config?.profile) || n === null || n <= 0n || n > max)
+    throw new Error("El porcentaje debe ser mayor que 0 y no superar el máximo de la regla (100 % para reglas de la organización).");
   if (typeof config.allowSeniorFallback !== "boolean" || text(config.reference).length < 5 || text(config.reference).length > 300)
-    throw new Error("Indique la referencia de la regla (entre 5 y 300 caracteres).");
+    throw new Error("Indique el nombre de la regla (entre 5 y 300 caracteres).");
   return { profile: config.profile, threshold: text(config.threshold).replace(",", "."), allowSeniorFallback: config.allowSeniorFallback, reference: text(config.reference) };
 }
 const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };

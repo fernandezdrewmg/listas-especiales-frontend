@@ -1,0 +1,23 @@
+import React from "react";
+import {render,screen,fireEvent,waitFor} from "@testing-library/react";
+import BeneficialRulesPanel from "./BeneficialRulesPanel";
+import {loadBFRule,saveBFRule,loadBFRuleHistory} from "./beneficialRules";
+jest.mock("./beneficialRules",()=>({loadBFRule:jest.fn(),saveBFRule:jest.fn(),loadBFRuleHistory:jest.fn()}));
+const old={id:"v1",configuration:{profile:"BO",threshold:"20",reference:"Regla anterior",allowSeniorFallback:true},author:"admin@test.invalid",created:"2026-12-01T12:00:00Z",motive:"Configuración inicial"};
+beforeEach(()=>{jest.clearAllMocks();loadBFRule.mockResolvedValue(old);loadBFRuleHistory.mockResolvedValue([old]);});
+test("el usuario sin Reportes no accede al editor ni al historial",()=>{render(<BeneficialRulesPanel client="Entidad A" canManage={false}/>);expect(screen.queryByRole("button")).toBeNull();expect(loadBFRule).not.toHaveBeenCalled();});
+test("guarda nombre y porcentaje propios y muestra la historia de la misma entidad",async()=>{
+ render(<BeneficialRulesPanel client="Entidad A" canManage/>);
+ fireEvent.click(screen.getByRole("button",{name:"Reglas de beneficiario final"}));
+ await screen.findByLabelText("Nombre de la regla");
+ expect(loadBFRuleHistory).toHaveBeenCalledWith("Entidad A",0);
+ expect(screen.queryByLabelText("Perfil de la regla")).toBeNull();
+ fireEvent.change(screen.getByLabelText("Nombre de la regla"),{target:{value:"Política propia"}});
+ fireEvent.change(screen.getByLabelText("Umbral inclusivo (%)"),{target:{value:"40"}});
+ fireEvent.change(screen.getByLabelText("Motivo del cambio"),{target:{value:"Aprobación de política interna"}});
+ const next={...old,id:"v2",configuration:{...old.configuration,profile:"ORG",reference:"Política propia",threshold:"40"},motive:"Aprobación de política interna"};
+ saveBFRule.mockResolvedValue(next);loadBFRuleHistory.mockResolvedValue([next,old]);
+ fireEvent.click(screen.getByRole("button",{name:"Guardar regla para mi entidad"}));
+ await waitFor(()=>expect(saveBFRule).toHaveBeenCalledWith(next.configuration,"v1","Aprobación de política interna"));
+ await screen.findByText("≥ 40 %");expect(screen.getByText("≥ 20 %")).toBeInTheDocument();
+});

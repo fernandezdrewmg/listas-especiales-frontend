@@ -65,3 +65,13 @@ test("el PDF conserva regla, cálculo, pendientes y documentos sin recalcular el
   const pdf=JSON.stringify(documentFor(r));expect(pdf).toContain("Beneficiario final");expect(pdf).toContain("20 %");expect(pdf).toContain("DS 4904");expect(pdf).toContain("Ana");
   expect(()=>documentFor({...r,beneficial:undefined})).not.toThrow();
 });
+
+test("reglas propias admiten porcentaje personalizado sin cambiar reglas históricas",()=>{
+ const config={...DEFAULT_BF_RULE.configuration,profile:"ORG",threshold:"40",reference:"Política interna 40"};
+ expect(validateBFConfig(config).threshold).toBe("40");
+ expect(validateBFConfig({...config,threshold:"100"}).threshold).toBe("100");
+ for(const threshold of ["0","101","-1","1.12345"]) expect(()=>validateBFConfig({...config,threshold})).toThrow();
+ const r=calc(form([p("Ana","30"),p("Luis","70")]),{...DEFAULT_BF_RULE,configuration:config});
+ expect(r.candidates.map(p=>p.name)).toEqual(["Luis"]);
+ expect(r.rule.configuration.reference).toBe("Política interna 40");
+});

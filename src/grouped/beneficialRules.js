@@ -1,6 +1,11 @@
 import { supabase } from "../supabaseClient";
 import { DEFAULT_BF_RULE, validateBFConfig } from "./beneficial";
 const mapRule = row => ({ id:row.id, configuration:validateBFConfig(row.configuration), created:row.created, author:row.author_email, motive:row.motive });
+export async function loadBFRuleHistory(client, offset=0) {
+  const {data,error}=await supabase.from("listas_bf_reglas").select("id,previous_id,configuration,created,author_email,motive").eq("cliente",client).order("created",{ascending:false}).order("id",{ascending:false}).range(offset,offset+49);
+  if(error)throw failure(error);
+  return (data||[]).map(row=>({...mapRule(row),previousId:row.previous_id}));
+}
 function failure(error) {
   if (["42P01", "PGRST205", "PGRST204"].includes(error?.code))
     return new Error("Las reglas de beneficiario final aún no están habilitadas en el servidor. Puede continuar la consulta desmarcando este análisis.");
