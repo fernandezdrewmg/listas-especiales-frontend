@@ -1,4 +1,5 @@
 import { counts, fields, outcomeText } from "./model";
+import { summarizeFindings } from "./findings";
 const forest = "#214F46";
 const wrap = (x) => String(x ?? "");
 const heading = (s) => ({
@@ -61,7 +62,7 @@ async function getLogo(url) {
   return canvas.toDataURL("image/png");
 }
 export function documentFor(r, logo) {
-  const n = counts(r.rows),
+  const n = {...counts(r.rows),hit:r.rows.filter(x=>x.matches.length>0).length},
     content = [];
   content.push({
     columns: [
@@ -85,7 +86,7 @@ export function documentFor(r, logo) {
       text:
         r.mode === "juridica"
           ? "Consulta integral de cliente jurídico"
-          : r.variant==="identificacion_individual" ? "Consulta individual por identificación" : "Informe de consultas por lote",
+          : r.variant==="identificacion_individual" ? "Consulta individual por identificación" : r.variant==="nombre_individual" ? "Consulta individual por nombre o wallet" : "Informe de consultas por lote",
       fontSize: 20,
       bold: true,
       margin: [0, 14, 0, 3],
@@ -125,6 +126,16 @@ export function documentFor(r, logo) {
       margin: [0, 5, 0, 0],
     },
   );
+  const findings=summarizeFindings(r);
+  content.push(heading("Resumen de hallazgos"),{text:findings.text},
+    table(["*",60,85],["Grupo","Criterios","Con coincidencias"],findings.groups.map(g=>[g.name,g.total,g.positive])));
+  const references=findings.records.filter(x=>x.hits||x.warning);
+  if(references.length) content.push(table([35,"*","*","*"],["Registro","Criterio / grupo","Listas / campos","Revisión"],references.map(x=>[x.index+1,[x.term,x.group,x.relation].filter(Boolean).join(" · "),x.hits?`${x.hits} coincidencia(s) · ${x.lists.join(", ")} · ${x.fields.join(", ")}`:"Sin resultado concluyente",x.warning||"Corroborar identidad y registro de origen."])));
+  if(findings.beneficial)content.push({text:findings.beneficial,margin:[0,4,0,4]});
+  if(findings.issues.length)content.push({ul:findings.issues});
+  content.push({text:findings.notice,fontSize:8,margin:[0,5,0,5]},heading("Conclusión del analista (opcional)"));
+  if(r.conclusion)content.push({text:r.conclusion.texto},{text:r.conclusion.autor_email+" · "+new Date(r.conclusion.creado).toLocaleString("es-BO",{timeZone:"America/La_Paz"})+" (Bolivia)",fontSize:8,margin:[0,4,0,5]});
+  else content.push({text:"Sin conclusión incorporada a este PDF.",fontSize:9});
   if (r.mode === "juridica")
     content.push({
       text: "Composición accionaria: " + r.ownership,
@@ -186,7 +197,7 @@ export function documentFor(r, logo) {
           ...(firstRecord ? [heading(group)] : []),
           {
             text: wrap(
-              (row.row ? "Fila " + row.row + " · " : "") +
+              "Registro " + (r.rows.indexOf(row)+1) + " · " + (row.row ? "Fila " + row.row + " · " : "") +
                 row.type +
                 " · " +
                 (row.term || "(sin criterio)"),
@@ -236,7 +247,7 @@ export function documentFor(r, logo) {
     defaultStyle: {
       font: "Roboto",
       fontSize: 9,
-      wordBreak: "break-all",
+
       color: "#233C34",
     },
     info: { title: r.title, author: r.client },
@@ -271,7 +282,7 @@ export async function downloadReport(r, logoUrl) {
     a = document.createElement("a");
   a.href = url;
   a.download =
-    (r.mode === "juridica" ? "Consulta jurídica - " : r.variant==="identificacion_individual" ? "Identificación - " : "Lote - ") +
+    (r.mode === "juridica" ? "Consulta jurídica - " : r.variant==="identificacion_individual" ? "Identificación - " : r.variant==="nombre_individual" ? "Consulta - " : "Lote - ") +
     r.title.replace(/[^\p{L}\p{N} ._-]/gu, "_").slice(0, 70) +
     " - " +
     r.id.slice(0, 8) +

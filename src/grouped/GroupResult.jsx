@@ -1,7 +1,10 @@
 import React, { useState } from "react";
 import { counts, fields, outcomeText } from "./model";
 import BeneficialResult from "./BeneficialResult";
-export default function GroupResult({ report: r, logoUrl }) {
+import FindingsSummary from "./FindingsSummary";
+import ConclusionPanel from "./ConclusionPanel";
+export default function GroupResult({ report: r, logoUrl, saved=true, summaryOnly=false }) {
+  const [conclusion,setConclusion]=useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const n = counts(r.rows);
@@ -10,7 +13,7 @@ export default function GroupResult({ report: r, logoUrl }) {
     setError("");
     try {
       const { downloadReport } = await import("./pdf");
-      await downloadReport(r, logoUrl);
+      await downloadReport({...r,conclusion}, logoUrl);
     } catch (e) {
       setError(e.message || "No se pudo generar el PDF.");
     } finally {
@@ -55,17 +58,19 @@ export default function GroupResult({ report: r, logoUrl }) {
         ))}
       </div>
       {r.mode === "juridica" && <p>Composición accionaria: {r.ownership}.</p>}
+      <FindingsSummary report={r} onRecord={summaryOnly ? undefined : index=>{const el=document.getElementById(`record-${r.id}-${index}`);if(el){el.open=true;el.scrollIntoView({behavior:"smooth",block:"start"});}}}/>
+      <ConclusionPanel key={r.id} reportId={r.id} saved={saved} onLatest={setConclusion}/>
       <BeneficialResult value={r.beneficial} />
-      {[...new Set(r.rows.map((x) => x.group))].map((group) => (
+      {!summaryOnly && [...new Set(r.rows.map((x) => x.group))].map((group) => (
         <section key={group}>
           <h4>{group}</h4>
           {r.rows
             .filter((x) => x.group === group)
             .map((row) => (
-              <details key={row.id}>
+              <details key={row.id} id={`record-${r.id}-${r.rows.indexOf(row)}`}>
                 <summary>
                   <span>
-                    {row.row ? "Fila " + row.row + " · " : ""}
+                    Registro {r.rows.indexOf(row)+1} · {row.row ? "Fila " + row.row + " · " : ""}
                     {row.term || "(sin criterio)"} <small>{row.type}</small>
                   </span>
                   <b data-status={row.status}>

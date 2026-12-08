@@ -42,3 +42,4 @@ serviceAccountKey.json
 # Archivos temporales
 *.tmp
 *.temp
+/tmp/

@@ -13,7 +13,9 @@ import BrandLogo from "./BrandLogo";
 import PrintSearchSummary from "./PrintSearchSummary";
 import ChangePassword from "./ChangePassword";
 import GroupedPage from "../grouped/GroupedPage";
-import { registerIndividualSearch } from "../grouped/searchAudit";
+import { individualReport } from "../grouped/findings";
+import { saveReport } from "../grouped/history";
+import GroupResult from "../grouped/GroupResult";
 
 export default function SearchPage({ onLogout }) {
   const [term, setTerm] = useState("");
@@ -27,6 +29,8 @@ export default function SearchPage({ onLogout }) {
   const [logoUrl, setLogoUrl] = useState("");
   const [showInactivityWarning, setShowInactivityWarning] = useState(false);
   const [pendingRegister, setPendingRegister] = useState(false);
+  const [individual,setIndividual]=useState(null),[individualSaved,setIndividualSaved]=useState(false),[auditError,setAuditError]=useState("");
+  const individualRequest=useRef(null);
 
   const [puedeVerReporte, setPuedeVerReporte] = useState(false);
   const [clienteCodigo, setClienteCodigo] = useState("");
@@ -252,60 +256,26 @@ export default function SearchPage({ onLogout }) {
     if (criterioActual === "" || !usuarioEmail || loading || pendingRegister)
       return;
 
+    individualRequest.current={id:crypto.randomUUID(),started:false};
+    setIndividual(null);setIndividualSaved(false);setAuditError("");
     setSubmittedTerm(criterioActual);
     const succeeded = await executeSearch(criterioActual);
     if (succeeded) setPendingRegister(true);
   };
 
-  // Registrar búsqueda
+  async function persistIndividual(r) {
+    try {await saveReport(r);setIndividualSaved(true);setAuditError("");}
+    catch(e){setAuditError(e.message);}
+    finally{setPendingRegister(false);}
+  }
   useEffect(() => {
-    if (pendingRegister && summaryData && usuarioEmail) {
-      const totalCoincidenciasLocal = Object.values(summaryData).reduce(
-        (acc, val) => acc + val,
-        0,
-      );
-
-      let fuenteResumen = null;
-
-      if (totalCoincidenciasLocal > 0 && results.length > 0) {
-        const codigosUnicos = [
-          ...new Set(results.map((r) => r.codigo).filter(Boolean)),
-        ];
-
-        if (codigosUnicos.length > 0) {
-          fuenteResumen = codigosUnicos.join(", ");
-        }
-      }
-
-      const registrarBusqueda = async () => {
-        try {
-          const { error: insertError } = await registerIndividualSearch({
-                usuario_email: usuarioEmail.toLowerCase(),
-                criterio: submittedTerm,
-                cantidad_resultados: totalCoincidenciasLocal,
-                fuente: fuenteResumen,
-                fecha: new Date().toISOString(),
-                origen: "WEB",
-              }, results);
-
-          if (insertError) {
-            console.error(
-              "❌ Error al registrar búsqueda:",
-              insertError.message,
-            );
-          } else {
-            console.log("✅ Búsqueda registrada en Supabase");
-          }
-        } catch (err) {
-          console.error("⚠️ Error inesperado al registrar búsqueda:", err);
-        }
-
-        setPendingRegister(false);
-      };
-
-      registrarBusqueda();
-    }
-  }, [summaryData, pendingRegister, usuarioEmail, submittedTerm, results]);
+    if(!pendingRegister || !usuarioEmail || !individualRequest.current || individualRequest.current.started)return;
+    individualRequest.current.started=true;
+    const r=individualReport({id:individualRequest.current.id,term:submittedTerm,results,client:clienteNombre,email:usuarioEmail,origin:"WEB",
+      coverage:globalLoading||globalError ? [] : globalSummary,lastUpdate:globalLastUpdateDate});
+    setIndividual(r);
+    void persistIndividual(r);
+  },[pendingRegister,usuarioEmail,submittedTerm,results,clienteNombre,globalSummary,globalLoading,globalError,globalLastUpdateDate]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -642,6 +612,11 @@ export default function SearchPage({ onLogout }) {
                       {Object.keys(summaryData).length} listas con resultados
                     </span>
                   </div>
+                  {individual && <>
+                    <p role="status">{individualSaved ? "Consulta guardada en el historial." : pendingRegister ? "Guardando consulta…" : "Pendiente de guardar en el historial."}</p>
+                    {auditError && <p role="alert">{auditError} <button type="button" disabled={pendingRegister} onClick={()=>{setPendingRegister(true);void persistIndividual(individual);}}>Reintentar guardado</button></p>}
+                    <GroupResult key={individual.id} report={individual} logoUrl={logoUrl} saved={individualSaved} summaryOnly/>
+                  </>}
                   <PrintSearchSummary
                     summary={globalSummary}
                     matches={summaryData}

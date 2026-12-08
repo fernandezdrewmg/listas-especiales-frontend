@@ -46,6 +46,7 @@ const records = [
 ];
 beforeEach(() => {
   jest.clearAllMocks();
+  Object.defineProperty(global,"crypto",{configurable:true,value:{randomUUID:()=>"00000000-0000-4000-8000-000000000099"}});
   permission = "no";
   insert = jest.fn().mockResolvedValue({ error: null });
   supabase.auth.getUser.mockResolvedValue({
@@ -68,7 +69,9 @@ beforeEach(() => {
       eq: () => q,
       gte: () => q,
       lte: () => q,
-      order: async () => ({ data: [], error: null }),
+      order: () => q,
+      range: async () => ({ data: [], error: null }),
+      then: resolve => Promise.resolve({data:[],error:null}).then(resolve),
       insert,
     };
     return q;
@@ -134,16 +137,15 @@ test("no anuncia cero coincidencias antes de consultar y mantiene el criterio co
   await screen.findByText("Persona de prueba A");
   await waitFor(() => expect(input).not.toBeDisabled());
   expect(insert).toHaveBeenCalledTimes(1);
-  expect(insert.mock.calls[0][0][0]).toMatchObject({
-    criterio: "Persona",
-    cantidad_resultados: 2,
+  expect(insert.mock.calls[0][0]).toMatchObject({
+    titulo:"Persona",informe:{variant:"nombre_individual",rows:[{term:"Persona",status:"hit"}]}
   });
   fireEvent.change(input, { target: { value: "Otro criterio" } });
   const resultRegion = screen.getByRole("region", {
     name: "Resultados de la consulta",
   });
   expect(
-    within(resultRegion).getByText("Persona", { exact: true }),
+    within(resultRegion).getByText("Persona", { selector:"strong", exact: true }),
   ).toBeInTheDocument();
   expect(insert).toHaveBeenCalledTimes(1);
 });

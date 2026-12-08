@@ -459,7 +459,7 @@ export default function ReportPage({
 
       {error && <p className={styles.error}>{error}</p>}
 
-      {detail&&<div className="le-history-detail"><button type="button" onClick={clearDetail}>Cerrar detalle</button><GroupResult report={detail} logoUrl={logoUrl}/></div>}
+      {detail&&<div className="le-history-detail"><button type="button" onClick={clearDetail}>Cerrar detalle</button><GroupResult key={detail.id} report={detail} logoUrl={logoUrl}/></div>}
       {/* Tabla */}
       <div
         className={styles.searchResultsContainer}

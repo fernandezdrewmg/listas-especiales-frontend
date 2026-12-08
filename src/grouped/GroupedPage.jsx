@@ -317,7 +317,7 @@ export default function GroupedPage({
               </button>
             )}
           </div>
-          <GroupResult report={report} logoUrl={logoUrl} />
+          <GroupResult key={report.id} report={report} logoUrl={logoUrl} saved={audit === "saved"} />
         </>
       )}
     </div>

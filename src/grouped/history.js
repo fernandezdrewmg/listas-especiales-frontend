@@ -7,7 +7,7 @@ export async function saveReport(report) {
     titulo: report.title,
     modo: report.mode,
     origen: report.origin,
-    informe: {...report, criteriosReporte:criteriaForReport(report.rows), desgloseCoincidencias:countsForFile(report.rows)},
+    informe: {...report, findingsVersion:1, criteriosReporte:criteriaForReport(report.rows), desgloseCoincidencias:countsForFile(report.rows)},
   });
   if (!error) return;
   if (error.code === "23505") {
